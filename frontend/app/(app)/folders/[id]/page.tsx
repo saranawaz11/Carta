@@ -26,5 +26,5 @@ export default function FolderPage({ params }: { params: Promise<{ id: string }>
     return <p className="text-sm text-gray-500">This folder does not exist.</p>;
   }
 
-  return <NoteList status="active" folderId={folder.id} folderName={folder.name} />;
+  return <NoteList key={folder.id} status="active" folderId={folder.id} folderName={folder.name} folderUpdatedAt={folder.updated_at} />;
 }

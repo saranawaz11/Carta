@@ -4,15 +4,18 @@ import { useAuth, useUser } from "@clerk/nextjs";
 import { Fraunces } from "next/font/google";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useSWRConfig } from "swr";
+import useSWR, { useSWRConfig } from "swr";
+import { unstable_serialize } from "swr/infinite";
 import { ArrowUp, ArrowUpRight, FileText, Loader2, Sparkles } from "lucide-react";
 
-import { ActionCard, type PendingAction } from "@/components/action-card";
+import { ActionCard, FolderActionCard, type FolderAction, type PendingAction } from "@/components/action-card";
+import { Button } from "@/components/ui/button";
 import { DeleteConfirmModal } from "@/components/delete-confirm-modal";
 import { Markdown } from "@/components/markdown";
 import { TitleConfirmModal } from "@/components/title-confirm-modal";
 import { apiFetch } from "@/lib/api";
-import { getChatHistory, saveChatHistory } from "@/lib/chat-history";
+import { getChatHistory, saveChatHistory, setChatScope, type ChatScope } from "@/lib/chat-history";
+import { folderNotesPageSize, foldersKey, listFolders } from "@/lib/folders";
 import { invalidateNotes } from "@/lib/notes";
 import { suggestTitle } from "@/lib/title-suggestion";
 
@@ -20,12 +23,23 @@ const display = Fraunces({ subsets: ["latin"], display: "swap" });
 
 type Source = { note_id: string; title: string };
 type CreatedNote = { note_id: string; title: string };
+type ScopeRequest = ChatScope | { mode: "inherit"; conversation_id: string };
+type FolderActionResult = {
+  proposal_id: string;
+  executed: boolean;
+  message: string;
+  folder_ids: string[];
+  note_ids: string[];
+};
 type Message = {
   role: "user" | "assistant";
   content: string;
   sources?: Source[];
   created_note?: CreatedNote;
   pending_action?: PendingAction | null;
+  scope?: ChatScope | null;
+  conversation_id?: string | null;
+  folder_action?: FolderAction | null;
 };
 type ChatDone = {
   answer: string;
@@ -33,8 +47,15 @@ type ChatDone = {
   pending_action: PendingAction | null;
   created_note: CreatedNote | null;
   resolved?: { decision: string; executed: boolean; message: string } | null;
+  scope?: ChatScope | null;
+  conversation_id?: string | null;
+  folder_action?: FolderAction | null;
+  folder_result?: FolderActionResult | null;
 };
-type StreamEvent = { token: string } | { error: string } | { done: ChatDone };
+type StreamEvent =
+  | { token: string; scope?: ChatScope; conversation_id?: string }
+  | { error: string }
+  | { done: ChatDone };
 type ConfirmResponse = {
   message: string;
   note: { id: string; title: string };
@@ -78,6 +99,7 @@ export default function AskPage() {
   const { getToken } = useAuth();
   const { user } = useUser();
   const { mutate } = useSWRConfig();
+  const { data: folders, error: foldersError } = useSWR(foldersKey, () => listFolders(getToken));
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -85,19 +107,57 @@ export default function AskPage() {
   const [error, setError] = useState<string | null>(null);
   const [regenerating, setRegenerating] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [activeScope, setActiveScope] = useState<ChatScope | null>(null);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [changingScope, setChangingScope] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const scopeRef = useRef<ScopeRequest | null>(null);
 
   // Restore the Ask thread from Redis so it survives route changes.
   useEffect(() => {
     let cancelled = false;
     getChatHistory(getToken)
-      .then((history) => {
+      .then(async ({ messages: history, active_conversation_id, active_scope }) => {
         if (cancelled) return;
-        if (history.length > 0) setMessages(history as Message[]);
+        if (history.length > 0) {
+          const restored = history as Message[];
+          setMessages(restored);
+          const lastScope = [...restored].reverse().find(
+            (message) => message.conversation_id,
+          );
+          if (!active_conversation_id && lastScope?.conversation_id) {
+            scopeRef.current = {
+              mode: "inherit",
+              conversation_id: lastScope.conversation_id,
+            };
+            setActiveConversationId(lastScope.conversation_id);
+            setActiveScope(lastScope.scope ?? null);
+          }
+        }
+        if (active_conversation_id) {
+          scopeRef.current = {
+            mode: "inherit",
+            conversation_id: active_conversation_id,
+          };
+          setActiveConversationId(active_conversation_id);
+          setActiveScope(active_scope);
+        }
+        const url = new URL(window.location.href);
+        const folderId = url.searchParams.get("folder");
+        if (folderId) {
+          const result = await setChatScope({ mode: "folder", folder_id: folderId }, getToken);
+          if (cancelled) return;
+          scopeRef.current = { mode: "inherit", conversation_id: result.conversation_id };
+          setActiveConversationId(result.conversation_id);
+          setActiveScope(result.scope);
+          url.searchParams.delete("folder");
+          window.history.replaceState(window.history.state, "", url);
+        }
         setHistoryLoaded(true);
       })
       .catch((cause) => {
         console.error("Failed to load chat history:", cause);
+        if (!cancelled) setError(cause instanceof Error ? `Could not load the conversation: ${cause.message}` : "Could not load the conversation. Please reload.");
       });
     return () => {
       cancelled = true;
@@ -125,12 +185,47 @@ export default function AskPage() {
     });
   }, [messages, loading]);
 
+  async function clearScope() {
+    if (changingScope || loading || confirmingIndex !== null) return;
+    setChangingScope(true);
+    setError(null);
+    try {
+      const result = await setChatScope({ mode: "all" }, getToken);
+      scopeRef.current = { mode: "inherit", conversation_id: result.conversation_id };
+      setActiveConversationId(result.conversation_id);
+      setActiveScope(result.scope);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not clear the folder scope.");
+    } finally {
+      setChangingScope(false);
+    }
+  }
+
   async function handleSend() {
     const question = input.trim();
-    if (!question || loading) return;
+    if (!question || loading || changingScope || confirmingIndex !== null) return;
+    if (!historyLoaded) {
+      setError("The conversation is not loaded. Please reload and try again.");
+      return;
+    }
     const pendingAction =
-      [...messages].reverse().find((message) => message.pending_action)
-        ?.pending_action ?? null;
+      [...messages].reverse().find((message) => {
+        if (!message.pending_action) return false;
+        if (scopeRef.current?.mode === "folder") return false;
+        if (scopeRef.current?.mode === "inherit") {
+          return message.conversation_id === scopeRef.current.conversation_id;
+        }
+        return true;
+      })?.pending_action ?? null;
+    const pendingFolderAction =
+      [...messages].reverse().find((message) => {
+        if (!message.folder_action) return false;
+        if (scopeRef.current?.mode === "folder") return false;
+        if (scopeRef.current?.mode === "inherit") {
+          return message.conversation_id === scopeRef.current.conversation_id;
+        }
+        return true;
+      })?.folder_action ?? null;
     const history = messages
       .filter((message) => message.content.trim())
       .slice(-6)
@@ -167,6 +262,8 @@ export default function AskPage() {
             question,
             history,
             pending_action: pendingAction,
+            pending_folder_action_id: pendingFolderAction?.id ?? null,
+            scope: scopeRef.current,
           }),
         },
       );
@@ -187,22 +284,47 @@ export default function AskPage() {
         if (!line.trim()) return;
         const event = JSON.parse(line) as StreamEvent;
         if ("token" in event) {
+          if (event.conversation_id) {
+            scopeRef.current = {
+              mode: "inherit",
+              conversation_id: event.conversation_id,
+            };
+            setActiveConversationId(event.conversation_id);
+            if (event.scope) setActiveScope(event.scope);
+          }
           updateAssistant((message) => ({
             ...message,
             content: message.content + event.token,
+            scope: event.scope ?? message.scope,
+            conversation_id: event.conversation_id ?? message.conversation_id,
           }));
           return;
         }
         if ("error" in event) throw new Error(event.error);
         receivedDone = true;
+        if (event.done.conversation_id) {
+          scopeRef.current = {
+            mode: "inherit",
+            conversation_id: event.done.conversation_id,
+          };
+          setActiveConversationId(event.done.conversation_id);
+          setActiveScope(event.done.scope ?? null);
+        } else {
+          scopeRef.current = null;
+          setActiveConversationId(null);
+          setActiveScope(null);
+        }
         const { resolved } = event.done;
-        const clearOld = Boolean(resolved) || event.done.pending_action !== null;
+        const clearOld =
+          Boolean(resolved) ||
+          event.done.pending_action !== null ||
+          Boolean(event.done.folder_action || event.done.folder_result);
         setMessages((current) =>
           clearOld
             ? current.map((message, index) =>
                 index === assistantIndex
                   ? message
-                  : { ...message, pending_action: null },
+                  : { ...message, pending_action: null, folder_action: null },
               )
             : current,
         );
@@ -212,9 +334,23 @@ export default function AskPage() {
           sources: event.done.sources,
           created_note: event.done.created_note ?? undefined,
           pending_action: event.done.pending_action,
+          folder_action: event.done.folder_action,
+          scope: event.done.scope,
+          conversation_id: event.done.conversation_id,
         }));
         if (event.done.created_note || resolved?.executed) {
           await invalidateNotes(mutate);
+        }
+        if (event.done.folder_result?.executed) {
+          await Promise.all([
+            invalidateNotes(mutate),
+            mutate((key) => typeof key === "string" && key.startsWith("/api/folders")),
+            ...event.done.folder_result.folder_ids.map((folderId) =>
+              mutate(unstable_serialize(
+                () => `/api/folders/${folderId}/notes?limit=${folderNotesPageSize}&offset=0`,
+              )),
+            ),
+          ]);
         }
       }
 
@@ -235,6 +371,52 @@ export default function AskPage() {
       setError(cause instanceof Error ? cause.message : "Unable to get an answer");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function refreshFolderAction(folderIds: string[]) {
+    await Promise.all([
+      invalidateNotes(mutate),
+      mutate((key) => typeof key === "string" && key.startsWith("/api/folders")),
+      ...folderIds.map((folderId) => mutate(unstable_serialize(
+        () => `/api/folders/${folderId}/notes?limit=${folderNotesPageSize}&offset=0`,
+      ))),
+    ]);
+  }
+
+  async function resolveFolderAction(action: FolderAction, messageIndex: number, decision: "confirm" | "cancel") {
+    if (confirmingIndex !== null || loading || changingScope) return;
+    setConfirmingIndex(messageIndex);
+    setError(null);
+    try {
+      const result = await apiFetch<FolderActionResult>(`/api/chat/folder-actions/${action.id}/${decision}`, getToken, { method: "POST" });
+      setMessages((current) => [
+        ...current.map((message, index) => index === messageIndex ? { ...message, folder_action: null } : message),
+        { role: "assistant", content: result.message },
+      ]);
+      if (result.executed) {
+        try {
+          await refreshFolderAction(result.folder_ids);
+        } catch {
+          setError("The folder action completed, but refresh failed. Reload to see the result.");
+        }
+      }
+    } catch (cause) {
+      if (decision === "confirm") {
+        setMessages((current) => current.map((message, index) => index === messageIndex ? { ...message, folder_action: null } : message));
+        try {
+          await refreshFolderAction(action.folder_ids);
+        } catch {
+          setError("The action could not be confirmed and refresh failed. Reload before trying again.");
+          return;
+        }
+      }
+      const detail = cause instanceof Error ? cause.message : "Could not resolve the folder action.";
+      setError(decision === "confirm"
+        ? `${detail} Check the refreshed state before requesting the action again.`
+        : detail);
+    } finally {
+      setConfirmingIndex(null);
     }
   }
 
@@ -329,7 +511,7 @@ export default function AskPage() {
 
   const modalIndex = messages.reduce<number | null>(
     (found, message, index) =>
-      message.pending_action && isModalAction(message.pending_action) ? index : found,
+      historyLoaded && (message.conversation_id ?? null) === activeConversationId && message.pending_action && isModalAction(message.pending_action) ? index : found,
     null,
   );
   const modalAction = modalIndex !== null ? messages[modalIndex].pending_action ?? null : null;
@@ -350,6 +532,20 @@ export default function AskPage() {
           Ask questions about your notes, uncover connections between them, or
           have the assistant create and update notes for you.
         </p>
+        {historyLoaded && (
+          <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+            <span className="rounded-full border border-line-strong bg-panel px-3 py-1.5 text-gray-600">
+              {activeScope?.mode === "folder"
+                ? `Folder: ${folders?.find((folder) => folder.id === activeScope.folder_id)?.name ?? (foldersError ? "Unable to load folder name" : folders ? "Unavailable folder" : "Loading...")}`
+                : activeConversationId && !activeScope ? "Scope unavailable" : "All notes"}
+            </span>
+            {(activeScope?.mode === "folder" || (activeConversationId && !activeScope)) && (
+              <Button type="button" variant="outline" size="sm" disabled={loading || changingScope || confirmingIndex !== null} onClick={() => void clearScope()} className="rounded-full border-line-strong bg-panel text-ink hover:bg-tint">
+                {changingScope ? "Clearing..." : "Clear folder scope"}
+              </Button>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Conversation */}
@@ -448,10 +644,10 @@ export default function AskPage() {
                       </Link>
                     )}
 
-                    {message.pending_action && !isModalAction(message.pending_action) && (
+                    {(message.conversation_id ?? null) === activeConversationId && message.pending_action && !isModalAction(message.pending_action) && (
                       <ActionCard
                         action={message.pending_action}
-                        disabled={confirmingIndex !== null}
+                        disabled={!historyLoaded || confirmingIndex !== null || loading || changingScope}
                         confirming={confirmingIndex === index}
                         onConfirm={() => void confirmAction(message.pending_action!, index)}
                         onCancel={() =>
@@ -461,6 +657,15 @@ export default function AskPage() {
                             ),
                           )
                         }
+                      />
+                    )}
+                    {(message.conversation_id ?? null) === activeConversationId && message.folder_action && (
+                      <FolderActionCard
+                        action={message.folder_action}
+                        disabled={!historyLoaded || confirmingIndex !== null || loading || changingScope}
+                        confirming={confirmingIndex === index}
+                        onConfirm={() => void resolveFolderAction(message.folder_action!, index, "confirm")}
+                        onCancel={() => void resolveFolderAction(message.folder_action!, index, "cancel")}
                       />
                     )}
                   </div>
@@ -499,7 +704,7 @@ export default function AskPage() {
           />
           <button
             type="submit"
-            disabled={loading || !input.trim()}
+            disabled={loading || changingScope || confirmingIndex !== null || !input.trim()}
             aria-label="Send"
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-button text-white
               transition-[transform,background-color,opacity] duration-200

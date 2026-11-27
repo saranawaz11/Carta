@@ -5,7 +5,14 @@ from sqlalchemy.orm import Session
 
 from core.auth import get_current_user_id
 from core.db import get_db
-from schemas import FolderCreate, FolderOut, FolderUpdate, NoteOut
+from schemas import (
+    FolderCreate,
+    FolderNotesRemove,
+    FolderNotesRemoveResult,
+    FolderOut,
+    FolderUpdate,
+    NoteOut,
+)
 from services import folders as folders_service
 
 router = APIRouter(prefix="/api/folders", tags=["folders"])
@@ -59,3 +66,16 @@ def list_folder_notes(
     return folders_service.list_folder_notes(
         db, folder_id, clerk_user_id, limit=limit, offset=offset
     )
+
+
+@router.post("/{folder_id}/notes/remove", response_model=FolderNotesRemoveResult)
+def remove_folder_notes(
+    folder_id: UUID,
+    body: FolderNotesRemove,
+    clerk_user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> FolderNotesRemoveResult:
+    removed, folder = folders_service.remove_folder_notes(
+        db, folder_id, clerk_user_id, body
+    )
+    return FolderNotesRemoveResult(removed_note_ids=removed, folder=folder)

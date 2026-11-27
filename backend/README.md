@@ -11,6 +11,19 @@ uv run fastapi dev
 From the repository root, use `npm run dev:backend`, which sets the backend
 working directory automatically.
 
+`POST /api/folders/{folder_id}/notes/remove` atomically unfiles selected notes.
+Send the observed folder timestamp and each note's ID, timestamp, and
+active/archived status; stale or invalid selections remove nothing.
+
+Ask accepts an optional folder, all-notes, or inherited conversation scope.
+The active scope is stored separately from editable chat history; history and
+scope storage failures are reported rather than silently dropping the scope.
+`POST /api/chat/scope` selects an owned folder or clears the scope to all notes.
+Folder actions use owned, expiring proposals; deleting a folder, removing notes,
+and bulk changes require confirmation. Confirm or cancel using the proposal
+routes or an explicit chat reply. Deleting a folder unfiles its notes, including
+trashed notes. Existing PostgreSQL, Redis, and AI configuration is unchanged.
+
 - `OPENAI_TRANSCRIBE_MODEL` defaults to `gpt-4o-transcribe`.
 - `VOICE_VAD_THRESHOLD` defaults to `0.4`.
 - `VOICE_SILENCE_MS` defaults to `1000`.
@@ -51,4 +64,4 @@ The image contains no secrets. Every variable from `.env.example` is read at run
 | `VOICE_VAD_THRESHOLD` | `0.4` |
 | `VOICE_SILENCE_MS` | `1000` |
 
-Inside the container, `localhost` refers to the container itself. Use a reachable host for `DATABASE_URL` and `REDIS_URL`, such as `host.docker.internal` for services on your machine.
+Inside the container, `localhost` refers to the container itself. Set `DATABASE_URL` to the Neon connection URL and use a reachable `REDIS_URL`, such as `host.docker.internal` for Redis on your machine.

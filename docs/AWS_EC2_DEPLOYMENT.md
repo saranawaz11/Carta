@@ -155,14 +155,8 @@ Build the frontend and backend:
 docker compose build
 ```
 
-Start Redis and run database migrations:
-
-```powershell
-docker compose up -d redis
-docker compose run --rm --no-deps backend alembic upgrade head
-```
-
-Start the full application:
+Start the full application. Compose runs the migration service against the
+Neon database before starting the backend:
 
 ```powershell
 docker compose up -d

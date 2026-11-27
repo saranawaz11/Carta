@@ -21,7 +21,12 @@ def get_engine() -> Engine:
         database_url = database_url.replace(
             "postgresql://", "postgresql+psycopg://", 1
         )
-    return create_engine(database_url, pool_pre_ping=True)
+    return create_engine(
+        database_url,
+        pool_pre_ping=True,
+        pool_timeout=10,
+        connect_args={"connect_timeout": 5},
+    )
 
 
 def get_db() -> Generator[Session, None, None]:

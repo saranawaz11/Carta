@@ -37,19 +37,19 @@ Set-Location .\frontend
 npm run dev
 ```
 
-Keep only localhost values in local `.env`, `frontend/.env.local`, and
-`backend/.env`. Do not copy an EC2 IP or production origin into local files.
+Use localhost for local frontend and CORS origins; keep the Neon database URL
+in `backend/.env`. Do not copy an EC2 IP or production origin into local files.
 Set deployment values in the PowerShell build command and in the separate
 environment files on EC2, as described in
 [AWS_EC2_DEPLOYMENT.md](AWS_EC2_DEPLOYMENT.md).
 
 ## Application deployment with Docker Compose
 
-The root `docker-compose.yml` runs the Next.js frontend, FastAPI backend, and Redis. The backend uses Neon through `DATABASE_URL`; no local PostgreSQL service is started. Frontend and backend are published on host ports 3000 and 8000, and Redis is available only on the internal `carta-network` by default.
+The root `docker-compose.yml` runs the Next.js frontend, FastAPI backend, and Redis. Notes are stored in Neon PostgreSQL, not a local database container. Compose runs Alembic migrations against Neon before starting the backend. Frontend and backend are published on host ports 3000 and 8000; Redis is accessible on localhost port 6379.
 
 ### Configuration
 
-Create root `.env` from `.env.example` and `backend/.env` from `backend/.env.example` only if each file does not already exist. Replace the Clerk placeholders and configure `backend/.env` for Neon, Clerk, CORS, and OpenAI. Never overwrite an existing environment file. The frontend `NEXT_PUBLIC_*` settings are image build arguments; changing them requires rebuilding the frontend. `CLERK_SECRET_KEY` is injected at runtime. Do not put secret values in the Compose file or Docker build arguments.
+Create root `.env` from `.env.example` and `backend/.env` from `backend/.env.example` only if each file does not already exist. Replace the Clerk placeholders and configure the Neon `DATABASE_URL`, Clerk, CORS, and OpenAI in `backend/.env`. Both the backend and migration service read `DATABASE_URL` from that file; Compose overrides only `REDIS_URL`. Never overwrite an existing environment file. The frontend `NEXT_PUBLIC_*` settings are image build arguments; changing them requires rebuilding the frontend. `CLERK_SECRET_KEY` is injected at runtime. Do not put secret values in the Compose file or Docker build arguments.
 
 The browser must be able to resolve `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`); `backend` is only a container-network name. Set `FRONTEND_ORIGIN` and `CLERK_AUTHORIZED_PARTIES` in `backend/.env` to the actual browser origin. For production, use externally reachable HTTPS addresses and protect both environment files.
 
@@ -70,8 +70,8 @@ docker compose stop
 docker compose up -d --build backend
 ```
 
-Use `docker compose logs -f frontend` or `docker compose logs -f redis` for the other services. `docker compose ps` reports health. Redis checks its ping response; the backend `/test` and frontend HTTP checks show process responsiveness only, not Neon, Clerk, or OpenAI readiness. Backend startup waits for Redis health. `unless-stopped` restarts services after unexpected exits or host restart, but respects an intentional stop.
+Use `docker compose logs -f frontend`, `docker compose logs -f redis`, or `docker compose logs migrate` for the other services. `docker compose ps` reports health. Redis has a health check; the backend `/test` and frontend HTTP checks show process responsiveness only, not Neon, Clerk, or OpenAI readiness. Backend startup waits for Redis health and successful migrations. `unless-stopped` restarts services after unexpected exits or host restart, but respects an intentional stop.
 
-If a host port is occupied, change the host side of the mapping (for example `8001:8000`) and update `NEXT_PUBLIC_API_URL` accordingly; changing the frontend host port also requires matching `FRONTEND_ORIGIN` and `CLERK_AUTHORIZED_PARTIES`. Rebuild after changing public frontend values. For local-only Redis access, temporarily add `127.0.0.1:6379:6379` under Redis `ports`; do not publish Redis by default.
+If a host port is occupied, change the host side of the mapping (for example `8001:8000`) and update `NEXT_PUBLIC_API_URL` accordingly; changing the frontend host port also requires matching `FRONTEND_ORIGIN` and `CLERK_AUTHORIZED_PARTIES`. Rebuild after changing public frontend values.
 
-The named `redis-data` volume survives normal stops and restarts. Do not use `docker compose down -v`, which deletes named volumes. Removing PostgreSQL from the Compose definition does not delete its existing volume or old `carta-postgres` container; do not use `--remove-orphans` if those resources must remain.
+The named Redis volume survives normal stops and restarts. The old local PostgreSQL volume is not used or deleted. Do not use `docker compose down -v`, which deletes named volumes.

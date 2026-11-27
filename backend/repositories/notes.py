@@ -1,10 +1,10 @@
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from models import Note
+from models import Folder, Note
 
 
 def create_note(
@@ -28,6 +28,97 @@ def get_note(db: Session, note_id: UUID, clerk_user_id: str) -> Note | None:
             Note.clerk_user_id == clerk_user_id,
         )
     )
+
+
+def get_chat_note(
+    db: Session, note_id: UUID, clerk_user_id: str, folder_id: UUID | None = None
+) -> Note | None:
+    statement = select(Note).where(
+        Note.id == note_id,
+        Note.clerk_user_id == clerk_user_id,
+        Note.deleted_at.is_(None),
+    )
+    if folder_id is not None:
+        statement = statement.where(Note.folder_id == folder_id)
+    return db.scalar(statement.execution_options(populate_existing=True))
+
+
+def get_note_status_snapshot(
+    db: Session, note_id: UUID, clerk_user_id: str, folder_id: UUID
+) -> tuple[datetime, str] | None:
+    statement = select(Note.updated_at, Note.archived_at, Note.deleted_at).where(
+        Note.id == note_id,
+        Note.clerk_user_id == clerk_user_id,
+        Note.folder_id == folder_id,
+    )
+    row = db.execute(statement).one_or_none()
+    if row is None:
+        return None
+    updated_at, archived_at, deleted_at = row
+    note_status = (
+        "trashed" if deleted_at is not None
+        else "archived" if archived_at is not None
+        else "active"
+    )
+    return updated_at, note_status
+
+
+def note_status_counts(
+    db: Session, clerk_user_id: str, folder_id: UUID | None = None
+) -> dict[str, int]:
+    statement = select(
+        func.count(Note.id).filter(
+            Note.deleted_at.is_(None), Note.archived_at.is_(None)
+        ),
+        func.count(Note.id).filter(
+            Note.deleted_at.is_(None), Note.archived_at.is_not(None)
+        ),
+        func.count(Note.id).filter(Note.deleted_at.is_not(None)),
+    ).where(Note.clerk_user_id == clerk_user_id)
+    if folder_id is not None:
+        statement = statement.where(Note.folder_id == folder_id)
+    active, archived, trashed = db.execute(statement).one()
+    return {
+        "active": active,
+        "archived": archived,
+        "trashed": trashed,
+        "total": active + archived,
+    }
+
+
+def find_note_memberships(
+    db: Session, clerk_user_id: str, title: str, folder_id: UUID | None = None
+) -> list[dict]:
+    note_status = case(
+        (Note.deleted_at.is_not(None), "trashed"),
+        (Note.archived_at.is_not(None), "archived"),
+        else_="active",
+    )
+    statement = (
+        select(Note.id, Note.title, Note.folder_id, Folder.name, note_status, Note.updated_at)
+        .outerjoin(
+            Folder,
+            and_(Folder.id == Note.folder_id, Folder.clerk_user_id == clerk_user_id),
+        )
+        .where(
+            Note.clerk_user_id == clerk_user_id,
+            func.lower(Note.title) == func.lower(title.strip()),
+        )
+    )
+    if folder_id is not None:
+        statement = statement.where(Note.folder_id == folder_id)
+    return [
+        {
+            "note_id": str(note_id),
+            "title": note_title,
+            "folder_id": str(note_folder_id) if note_folder_id else None,
+            "folder_name": folder_name,
+            "status": note_status_value,
+            "updated_at": updated_at,
+        }
+        for note_id, note_title, note_folder_id, folder_name, note_status_value, updated_at
+        in db.execute(statement)
+    ]
 
 
 def list_notes(

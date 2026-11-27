@@ -13,14 +13,17 @@ import {
 } from "lucide-react";
 import { useState, type DragEvent } from "react";
 import useSWR, { useSWRConfig } from "swr";
+import { unstable_serialize } from "swr/infinite";
 
-import { DeleteConfirmModal } from "@/components/delete-confirm-modal";
 import { FolderDialog } from "@/components/folder-dialog";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   type Folder,
   createFolder,
   deleteFolder,
   foldersKey,
+  folderNotesPageSize,
   listFolders,
   moveNote,
   noteDragMime,
@@ -93,20 +96,25 @@ export function FoldersNav() {
     if (!folderToDelete) return;
     setDeleting(true);
     setDeleteError(null);
+    let deleted = false;
     try {
       await deleteFolder(folderToDelete.id, getToken);
+      deleted = true;
       const wasViewing = pathname === `/folders/${folderToDelete.id}`;
+      const deletedId = folderToDelete.id;
       setFolderToDelete(null);
-      await refreshFolders();
-      // Notes are kept and move out of the deleted folder, so refresh them too
-      await mutate(
-        (key) => typeof key === "string" && key.startsWith("/api/notes"),
-      );
       if (wasViewing) router.push("/");
+      await Promise.all([
+        refreshFolders(),
+        mutate((key) => typeof key === "string" && key.startsWith("/api/notes")),
+        mutate(unstable_serialize(
+          () => `${foldersKey}/${deletedId}/notes?limit=${folderNotesPageSize}&offset=0`,
+        )),
+      ]);
     } catch (err) {
-      setDeleteError(
-        err instanceof Error ? err.message : "Could not delete the folder.",
-      );
+      const message = err instanceof Error ? err.message : "Could not delete the folder.";
+      if (deleted) setMoveError("Folder deleted, but refresh failed. Reload to see the result.");
+      else setDeleteError(message);
     } finally {
       setDeleting(false);
     }
@@ -250,32 +258,27 @@ export function FoldersNav() {
         }
       />
 
-      <DeleteConfirmModal
-        isOpen={folderToDelete !== null}
-        noteTitle={folderToDelete?.name}
-        isDeleting={deleting}
-        title="Delete Folder"
-        body={
-          <div className="flex flex-col gap-2">
-            <p className="text-sm text-gray-600">
-              Delete{" "}
-              <span className="font-semibold text-ink">
-                &ldquo;{folderToDelete?.name}&rdquo;
-              </span>
-              ?
-            </p>
-            {deleteError && (
-              <p role="alert" className="text-xs text-red-600">
-                {deleteError}
-              </p>
-            )}
-          </div>
-        }
-        footnote="Notes in this folder are kept and moved out of it."
-        confirmLabel="Delete folder"
-        onConfirm={handleDelete}
-        onDismiss={() => setFolderToDelete(null)}
-      />
+      <Dialog open={folderToDelete !== null} onOpenChange={(open) => {
+        if (!open && !deleting) setFolderToDelete(null);
+      }}>
+        <DialogContent showCloseButton={!deleting} className="max-h-[calc(100dvh-2rem)] overflow-y-auto border border-line bg-panel p-6 text-ink sm:max-w-md">
+          <DialogHeader className="pr-8">
+            <span className="mb-1 flex size-11 items-center justify-center rounded-xl bg-tint text-brand"><Trash2 size={20} /></span>
+            <DialogTitle className="text-xl">Delete folder?</DialogTitle>
+            <DialogDescription className="break-words text-gray-600">
+              Delete &ldquo;{folderToDelete?.name}&rdquo;? Notes inside are not deleted.
+              All notes, including archived and trashed notes, become unfiled.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError && <p role="alert" className="text-sm text-red-600 dark:text-brand">{deleteError}</p>}
+          <DialogFooter className="-mx-6 -mb-6 border-line bg-chrome/50 p-6">
+            <Button type="button" variant="outline" className="border-line-strong bg-surface text-ink hover:bg-chrome" disabled={deleting} onClick={() => setFolderToDelete(null)}>Cancel</Button>
+            <Button type="button" className="bg-button text-white hover:bg-button-hover" disabled={deleting} onClick={() => void handleDelete()}>
+              {deleting ? "Deleting..." : "Delete folder"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

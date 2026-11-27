@@ -1,5 +1,6 @@
 import { useAuth } from "@clerk/nextjs";
-import useSWRInfinite from "swr/infinite";
+import { useSWRConfig } from "swr";
+import useSWRInfinite, { unstable_serialize } from "swr/infinite";
 
 import { apiFetch } from "@/lib/api";
 import type { Note } from "@/lib/notes";
@@ -11,6 +12,22 @@ export type Folder = {
   created_at: string;
   updated_at: string;
 };
+
+export type FolderNoteSelection = {
+  expected_folder_updated_at: string;
+  notes: {
+    note_id: string;
+    expected_updated_at: string;
+    expected_status: "active" | "archived";
+  }[];
+};
+
+export type FolderNotesRemoval = {
+  removed_note_ids: string[];
+  folder: Folder;
+};
+
+export class FolderRemovalRefreshError extends Error {}
 
 export const foldersKey = "/api/folders";
 export const noteDragMime = "application/x-carta-note";
@@ -91,4 +108,33 @@ export function moveNote(
     method: "PUT",
     body: { folder_id: folderId },
   });
+}
+
+export async function removeFolderNotes(
+  folderId: string,
+  selection: FolderNoteSelection,
+  getToken: GetToken,
+  mutate: ReturnType<typeof useSWRConfig>["mutate"],
+): Promise<FolderNotesRemoval> {
+  const result = await apiFetch<FolderNotesRemoval>(
+    `${foldersKey}/${folderId}/notes/remove`,
+    getToken,
+    { method: "POST", body: selection },
+  );
+  const folderListKey = unstable_serialize(
+    () => `${foldersKey}/${folderId}/notes?limit=${folderNotesPageSize}&offset=0`,
+  );
+  try {
+    await Promise.all([
+      mutate(folderListKey),
+      mutate(
+        (key) =>
+          typeof key === "string" &&
+          (key.startsWith(foldersKey) || key.startsWith("/api/notes")),
+      ),
+    ]);
+  } catch {
+    throw new FolderRemovalRefreshError("Notes were removed, but refresh failed. Reload to see the result.");
+  }
+  return result;
 }

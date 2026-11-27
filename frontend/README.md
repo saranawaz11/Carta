@@ -16,6 +16,10 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+Open Ask from a folder to limit its answers to that folder, or clear the scope
+to search all notes. Folder proposals can be confirmed or cancelled in chat.
+In a folder, select notes and confirm “Remove from folder” to unfile them.
+
 ## Production container
 
 The image uses Node 24 and npm with `package-lock.json`. The `dependencies` stage runs `npm ci` before copying application files so source-only changes reuse the dependency layer. The `builder` stage builds Next.js with development dependencies available. The `runtime` stage copies the standalone server, static assets and public files, runs as a non-root user, and listens on port 3000.

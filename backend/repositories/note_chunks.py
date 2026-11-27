@@ -1,10 +1,10 @@
 from uuid import UUID
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import and_, delete, func, insert, select, update
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm import Session
 
-from models import Note, NoteChunk
+from models import Folder, Note, NoteChunk
 
 
 def replace_chunks(
@@ -54,18 +54,44 @@ def delete_chunks(db: Session, note_id: UUID) -> None:
 
 
 def similar_chunks(
-    db: Session, clerk_user_id: str, vector: list[float], k: int
+    db: Session,
+    clerk_user_id: str,
+    vector: list[float],
+    k: int,
+    folder_id: UUID | None = None,
 ) -> list[dict]:
-    rows = db.execute(
-        select(NoteChunk.content, Note.id, Note.title)
+    statement = (
+        select(
+            NoteChunk.content, Note.id, Note.title, Note.updated_at, Note.archived_at,
+            Note.folder_id, Folder.name,
+        )
         .join(Note, Note.id == NoteChunk.note_id)
-        .where(NoteChunk.clerk_user_id == clerk_user_id, Note.deleted_at.is_(None))
+        .outerjoin(
+            Folder,
+            and_(Folder.id == Note.folder_id, Folder.clerk_user_id == clerk_user_id),
+        )
+        .where(
+            NoteChunk.clerk_user_id == clerk_user_id,
+            Note.clerk_user_id == clerk_user_id,
+            Note.deleted_at.is_(None),
+        )
         .order_by(NoteChunk.embedding.cosine_distance(vector))
         .limit(k)
     )
+    if folder_id is not None:
+        statement = statement.where(Note.folder_id == folder_id)
+    rows = db.execute(statement)
     return [
-        {"content": content, "note_id": note_id, "title": title}
-        for content, note_id, title in rows
+        {
+            "content": content,
+            "note_id": note_id,
+            "title": title,
+            "updated_at": updated_at,
+            "archived_at": archived_at,
+            "folder_id": folder_id,
+            "folder_name": folder_name,
+        }
+        for content, note_id, title, updated_at, archived_at, folder_id, folder_name in rows
     ]
 
 
@@ -94,17 +120,20 @@ def similar_notes(
     return [{"id": id_, "title": title, "content": content} for id_, title, content in rows]
 
 
-def notes_needing_sync(db: Session, clerk_user_id: str, limit: int) -> list[UUID]:
-    return list(
-        db.scalars(
-            select(Note.id)
-            .where(
-                Note.clerk_user_id == clerk_user_id,
-                Note.deleted_at.is_(None),
-                (Note.content_hash.is_(None))
-                | (Note.content_hash.is_distinct_from(Note.embedded_hash)),
-            )
-            .order_by(Note.updated_at.desc())
-            .limit(limit)
+def notes_needing_sync(
+    db: Session, clerk_user_id: str, limit: int, folder_id: UUID | None = None
+) -> list[UUID]:
+    statement = (
+        select(Note.id)
+        .where(
+            Note.clerk_user_id == clerk_user_id,
+            Note.deleted_at.is_(None),
+            (Note.content_hash.is_(None))
+            | (Note.content_hash.is_distinct_from(Note.embedded_hash)),
         )
+        .order_by(Note.updated_at.desc())
+        .limit(limit)
     )
+    if folder_id is not None:
+        statement = statement.where(Note.folder_id == folder_id)
+    return list(db.scalars(statement))

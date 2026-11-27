@@ -1,28 +1,44 @@
+name: carta
+x-backend-env: &backend-env
+  REDIS_URL: redis://redis:6379/0
 
 services:
   redis:
-    image: redis:7-alpine
     container_name: carta-redis
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis-data:/data
-    command: redis-server --appendonly yes
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
-    restart: unless-stopped
+    networks:
+      - carta-network
+
+  migrate:
+    container_name: carta-migrate
+    build:
+      context: ./backend
+    command: ["alembic", "upgrade", "head"]
+    env_file:
+      - ./backend/.env
+    environment: *backend-env
+    restart: "no"
     networks:
       - carta-network
 
   backend:
+    container_name: carta-backend
     build:
       context: ./backend
-    image: ${BACKEND_REPO:-carta-backend}:${IMAGE_TAG:-v1.0.0}
     env_file:
       - ./backend/.env
-    environment:
-      REDIS_URL: redis://redis:6379/0
+    environment: *backend-env
     ports:
       - "8000:8000"
     healthcheck:
@@ -40,26 +56,25 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
     networks:
       - carta-network
 
   frontend:
+    container_name: carta-frontend
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
         NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
         NEXT_PUBLIC_CLERK_SIGN_IN_URL: ${NEXT_PUBLIC_CLERK_SIGN_IN_URL:-/sign-in}
         NEXT_PUBLIC_CLERK_SIGN_UP_URL: ${NEXT_PUBLIC_CLERK_SIGN_UP_URL:-/sign-up}
-    image: ${FRONTEND_REPO:-carta-frontend}:${IMAGE_TAG:-v1.0.0}
     env_file:
       - ./.env
     ports:
       - "3000:3000"
-    depends_on:
-      backend:
-        condition: service_healthy
     healthcheck:
       test:
         [
@@ -72,12 +87,16 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    depends_on:
+      backend:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - carta-network
 
 volumes:
   redis-data:
+    name: carta-redis-data
 
 networks:
   carta-network:

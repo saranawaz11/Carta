@@ -1,6 +1,6 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -82,10 +82,121 @@ class ChatHistoryIn(BaseModel):
     messages: list[dict[str, Any]] = Field(max_length=200)
 
 
+class FolderScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["folder"]
+    folder_id: UUID
+
+
+class AllNotesScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["all"]
+
+
+class InheritScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["inherit"]
+    conversation_id: UUID
+
+
+ChatScope = Annotated[
+    FolderScope | AllNotesScope | InheritScope, Field(discriminator="mode")
+]
+
+
+class SelectedFolderNote(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note_id: UUID
+    expected_updated_at: datetime
+    expected_status: Literal["active", "archived"]
+
+    @field_validator("expected_updated_at")
+    @classmethod
+    def require_aware_timestamp(cls, value: datetime) -> datetime:
+        if value.utcoffset() is None:
+            raise ValueError("Note timestamp must include a timezone offset")
+        return value
+
+
+class FolderNotesRemove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_folder_updated_at: datetime
+    notes: list[SelectedFolderNote] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_selection(self) -> "FolderNotesRemove":
+        if self.expected_folder_updated_at.utcoffset() is None:
+            raise ValueError("Folder timestamp must include a timezone offset")
+        if len({note.note_id for note in self.notes}) != len(self.notes):
+            raise ValueError("Each selected note must be unique")
+        return self
+
+
+class FolderNotesRemoveResult(BaseModel):
+    removed_note_ids: list[UUID]
+    folder: FolderOut
+
+
+class FolderActionProposal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    kind: Literal[
+        "create_folder", "rename_folder", "delete_folder", "add_notes", "remove_notes"
+    ]
+    summary: str
+    folder_ids: list[UUID] = Field(default_factory=list)
+    note_ids: list[UUID] = Field(default_factory=list)
+    expires_at: datetime
+
+
+class FolderActionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal[
+        "create_folder", "rename_folder", "delete_folder", "add_notes", "remove_notes"
+    ]
+    folder_id: UUID | None = Field(
+        default=None, description="Target folder for rename, delete, or removal"
+    )
+    destination_folder_id: UUID | None = Field(
+        default=None, description="Destination folder for adding notes"
+    )
+    name: str | None = Field(default=None, description="New name for create or rename")
+    note_ids: list[UUID] = Field(
+        default_factory=list, description="Explicitly identified note IDs to move or remove"
+    )
+
+    @model_validator(mode="after")
+    def validate_targets(self) -> "FolderActionInput":
+        if len(set(self.note_ids)) != len(self.note_ids):
+            raise ValueError("Each selected note must be unique")
+        if self.kind == "create_folder":
+            valid = self.name is not None and not self.folder_id and not self.destination_folder_id and not self.note_ids
+        elif self.kind == "rename_folder":
+            valid = self.folder_id is not None and self.name is not None and not self.destination_folder_id and not self.note_ids
+        elif self.kind == "delete_folder":
+            valid = self.folder_id is not None and self.name is None and not self.destination_folder_id and not self.note_ids
+        elif self.kind == "remove_notes":
+            valid = self.folder_id is not None and self.name is None and not self.destination_folder_id and bool(self.note_ids)
+        else:
+            valid = self.destination_folder_id is not None and self.folder_id is None and self.name is None and bool(self.note_ids)
+        if not valid:
+            raise ValueError("Invalid folder action targets")
+        return self
+
+
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1)
     history: list[ChatMessage] = Field(default_factory=list, max_length=6)
     pending_action: PendingAction | None = None
+    pending_folder_action_id: UUID | None = None
+    scope: ChatScope | None = None
 
 
 class ChatSource(BaseModel):
@@ -98,11 +209,23 @@ class CreatedNote(BaseModel):
     title: str
 
 
+class FolderActionResult(BaseModel):
+    proposal_id: UUID
+    executed: bool
+    message: str
+    folder_ids: list[UUID] = Field(default_factory=list)
+    note_ids: list[UUID] = Field(default_factory=list)
+
+
 class ChatResponse(BaseModel):
     answer: str
     sources: list[ChatSource]
     pending_action: PendingAction | None = None
     created_note: CreatedNote | None = None
+    scope: FolderScope | AllNotesScope | None = None
+    conversation_id: UUID | None = None
+    folder_action: FolderActionProposal | None = None
+    folder_result: FolderActionResult | None = None
 
 
 class ConfirmRequest(BaseModel):

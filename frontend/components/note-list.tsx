@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { Fraunces } from "next/font/google";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useAuth } from "@clerk/nextjs";
+import { useSWRConfig } from "swr";
+import { unstable_serialize } from "swr/infinite";
 import {
   type DragEvent,
   type ReactNode,
@@ -19,18 +22,21 @@ import {
   Check,
   ChevronDown,
   FileText,
+  FolderMinus,
   LayoutGrid,
   List,
   Loader2,
   PenLine,
   Pin,
+  Sparkles,
   RotateCcw,
   Trash2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Note, NoteStatus, useNoteActions, useNotes } from "@/lib/notes";
-import { useFolderNotes, noteDragMime } from "@/lib/folders";
+import { FolderRemovalRefreshError, folderNotesPageSize, foldersKey, removeFolderNotes, useFolderNotes, noteDragMime } from "@/lib/folders";
 import { useDismiss } from "@/lib/use-dismiss";
 
 const display = Fraunces({ subsets: ["latin"], display: "swap", axes: ["opsz"] });
@@ -335,7 +341,24 @@ function noteDragProps(note: Note, status: NoteStatus) {
   };
 }
 
-function GridView({ notes, status }: { notes: Note[]; status: NoteStatus }) {
+type SelectionControls = {
+  selected: Set<string>;
+  toggle: (note: Note) => void;
+};
+
+function NoteCheckbox({ note, selection }: { note: Note; selection: SelectionControls }) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={`Select ${note.title.trim() || "Untitled"}`}
+      checked={selection.selected.has(note.id)}
+      onChange={() => selection.toggle(note)}
+      className="size-5 shrink-0 accent-brand"
+    />
+  );
+}
+
+function GridView({ notes, status, selection }: { notes: Note[]; status: NoteStatus; selection?: SelectionControls }) {
   return (
     <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {notes.map((note, index) => {
@@ -344,11 +367,12 @@ function GridView({ notes, status }: { notes: Note[]; status: NoteStatus }) {
           <li
             key={note.id}
             style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}
-            {...noteDragProps(note, status)}
+            {...(selection ? {} : noteDragProps(note, status))}
             className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-sm
               transition-[transform,box-shadow,border-color] duration-300 ease-out motion-safe:animate-fade-up
               hover:-translate-y-0.5 hover:border-red-300 hover:shadow-lg hover:shadow-red-900/5"
           >
+            {selection && <div className="px-5 pt-4"><NoteCheckbox note={note} selection={selection} /></div>}
             <Link
               href={`/notes/${note.id}`}
               className="flex flex-1 flex-col gap-2 px-5 pt-5 pb-2 outline-none focus-visible:ring-2 focus-visible:ring-red-300"
@@ -370,7 +394,7 @@ function GridView({ notes, status }: { notes: Note[]; status: NoteStatus }) {
             <div className="mt-auto flex items-center justify-between gap-3 px-5 pt-1 pb-4 text-[11px]">
               <span className="min-w-0 truncate text-brand">{d.collection}</span>
               <div className="flex shrink-0 items-center gap-2">
-                                <NoteQuickActions note={note} status={status} />
+                {!selection && <NoteQuickActions note={note} status={status} />}
 
                 {d.updated && <span className="text-gray-500">{stamp(d.updated)}</span>}
               </div>
@@ -386,10 +410,12 @@ function ListView({
   notes,
   status,
   sort,
+  selection,
 }: {
   notes: Note[];
   status: NoteStatus;
   sort: Sort;
+  selection?: SelectionControls;
 }) {
   const showCollection = notes.some((n) => details(n).collection);
   const cols = showCollection
@@ -413,10 +439,12 @@ function ListView({
             <li
               key={note.id}
               style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}
-              {...noteDragProps(note, status)}
+              {...(selection ? {} : noteDragProps(note, status))}
               className={`group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-line px-5 py-4 transition-colors duration-200
                 last:border-b-0 hover:bg-tint/30 motion-safe:animate-fade-up ${cols}`}
             >
+              <div className="flex min-w-0 items-center gap-3">
+              {selection && <NoteCheckbox note={note} selection={selection} />}
               <Link
                 href={`/notes/${note.id}`}
                 className="min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-red-300"
@@ -433,6 +461,7 @@ function ListView({
                   {note.content || <span className="italic text-gray-400">Empty note</span>}
                 </span>
               </Link>
+              </div>
 
               {showCollection && (
                 <span className="hidden truncate text-xs text-brand md:block">{d.collection}</span>
@@ -445,7 +474,7 @@ function ListView({
                 </span>
               </span>
 
-              <NoteQuickActions note={note} status={status} className="justify-self-end" revealOnHover={false} />
+              {selection ? <span /> : <NoteQuickActions note={note} status={status} className="justify-self-end" revealOnHover={false} />}
 
               {/* Small screens: details drop under the title */}
               <span className="col-span-2 flex flex-wrap items-center gap-x-3 text-[11px] text-gray-500 md:hidden">
@@ -469,12 +498,16 @@ export function NoteList({
   status,
   folderId,
   folderName,
+  folderUpdatedAt,
 }: {
   status: NoteStatus;
   folderId?: string;
   folderName?: string;
+  folderUpdatedAt?: string;
 }) {
   const router = useRouter();
+  const { getToken } = useAuth();
+  const { mutate } = useSWRConfig();
   const reduce = useReducedMotion();
   const searchQuery = useSearchParams().get("q") ?? "";
   const query = folderId ? "" : searchQuery;
@@ -492,6 +525,68 @@ export function NoteList({
   const [view, setView] = useState<View>("grid");
   const [sort, setSort] = useState<Sort>("updated-desc");
   const [filter, setFilter] = useState<Filter>("all");
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Map<string, Note>>(new Map());
+  const [selectionFolderVersion, setSelectionFolderVersion] = useState<string | null>(null);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [removalError, setRemovalError] = useState<string | null>(null);
+
+  function toggleSelection(note: Note) {
+    setRemovalError(null);
+    if (selected.has(note.id)) {
+      const next = new Map(selected);
+      next.delete(note.id);
+      setSelected(next);
+      if (next.size === 0) setSelectionFolderVersion(null);
+    } else {
+      if (selected.size === 0) setSelectionFolderVersion(folderUpdatedAt ?? null);
+      setSelected(new Map(selected).set(note.id, note));
+    }
+  }
+
+  function exitSelection() {
+    setSelecting(false);
+    setSelected(new Map());
+    setSelectionFolderVersion(null);
+    setConfirmRemoval(false);
+  }
+
+  async function handleRemove() {
+    if (!folderId || !selectionFolderVersion || selected.size === 0 || removing) return;
+    setRemoving(true);
+    setRemovalError(null);
+    try {
+      await removeFolderNotes(folderId, {
+        expected_folder_updated_at: selectionFolderVersion,
+        notes: Array.from(selected.values(), (note) => ({
+          note_id: note.id,
+          expected_updated_at: note.updated_at,
+          expected_status: note.archived_at ? "archived" : "active",
+        })),
+      }, getToken, mutate);
+      exitSelection();
+    } catch (cause) {
+      exitSelection();
+      if (cause instanceof FolderRemovalRefreshError) {
+        setRemovalError(cause.message);
+      } else {
+        setRemovalError(`${cause instanceof Error ? cause.message : "Unable to remove notes."} Refresh the folder and select notes again before retrying.`);
+        try {
+          await Promise.all([
+            mutate(foldersKey),
+            mutate(unstable_serialize(
+              () => `${foldersKey}/${folderId}/notes?limit=${folderNotesPageSize}&offset=0`,
+            )),
+          ]);
+        } catch {
+          setRemovalError("Could not refresh the folder. Reload before selecting notes again.");
+        }
+      }
+    } finally {
+      setRemoving(false);
+    }
+  }
 
   // Remember the chosen layout
   useIsoLayoutEffect(() => {
@@ -546,6 +641,11 @@ export function NoteList({
         </p>
         <h1 className={`${display.className} text-4xl font-light tracking-tight text-ink sm:text-5xl`}>{title}</h1>
         <p className="max-w-xl text-sm leading-relaxed text-gray-600 sm:text-base">{description}</p>
+        {folderId && (
+          <Link href={`/ask?folder=${encodeURIComponent(folderId)}`} className="inline-flex w-fit items-center gap-2 rounded-full bg-tint px-4 py-2 text-sm font-medium text-brand hover:bg-chrome focus-visible:outline-2 focus-visible:outline-brand">
+            <Sparkles size={16} /> Ask AI about this folder
+          </Link>
+        )}
       </header>
 
       {notes && (
@@ -562,8 +662,24 @@ export function NoteList({
             <SortMenu sort={sort} onChange={setSort} />
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <ViewToggle view={view} onChange={changeView} />
+            {folderId && (
+              <>
+                <Button type="button" variant="outline" className="rounded-full border-line-strong bg-panel text-ink hover:bg-tint" onClick={() => {
+                  setRemovalError(null);
+                  if (selecting) exitSelection();
+                  else setSelecting(true);
+                }}>
+                  {selecting ? "Cancel selection" : "Select notes"}
+                </Button>
+                {selecting && (
+                  <Button type="button" className="rounded-full bg-button text-white hover:bg-button-hover" disabled={selected.size === 0 || !selectionFolderVersion} onClick={() => setConfirmRemoval(true)}>
+                    <FolderMinus size={16} /> Remove from folder ({selected.size})
+                  </Button>
+                )}
+              </>
+            )}
             {status === "active" && !folderId && (
               <Button
                 type="button"
@@ -587,6 +703,7 @@ export function NoteList({
           {createError}
         </p>
       )}
+      {removalError && <p role="alert" className="mb-5 text-sm text-red-600 dark:text-brand">{removalError}</p>}
 
       {isLoading && <SkeletonGrid />}
 
@@ -622,9 +739,9 @@ export function NoteList({
             transition={{ duration: 0.22, ease }}
           >
             {view === "grid" ? (
-              <GridView notes={visible} status={status} />
+              <GridView notes={visible} status={status} selection={selecting ? { selected: new Set(selected.keys()), toggle: toggleSelection } : undefined} />
             ) : (
-              <ListView notes={visible} status={status} sort={sort} />
+              <ListView notes={visible} status={status} sort={sort} selection={selecting ? { selected: new Set(selected.keys()), toggle: toggleSelection } : undefined} />
             )}
           </motion.div>
         </AnimatePresence>
@@ -638,6 +755,27 @@ export function NoteList({
           </Button>
         </div>
       )}
+      <Dialog open={confirmRemoval} onOpenChange={(open) => {
+        if (!open && !removing) setConfirmRemoval(false);
+      }}>
+        <DialogContent showCloseButton={!removing} className="max-h-[calc(100dvh-2rem)] overflow-y-auto border border-line bg-panel p-6 text-ink sm:max-w-md">
+          <DialogHeader className="pr-8">
+            <DialogTitle className="text-xl">Remove from folder?</DialogTitle>
+            <DialogDescription className="text-gray-600">
+              The selected {selected.size === 1 ? "note remains" : "notes remain"} intact and {selected.size === 1 ? "becomes" : "become"} unfiled. No notes will be deleted.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="max-h-48 overflow-y-auto rounded-xl border border-line bg-surface p-3 text-sm text-ink">
+            {Array.from(selected.values(), (note) => <li key={note.id} className="break-words py-1">{note.title.trim() || "Untitled"} {note.archived_at && <span className="text-gray-500">(archived)</span>}</li>)}
+          </ul>
+          <DialogFooter className="-mx-6 -mb-6 border-line bg-chrome/50 p-6">
+            <Button type="button" variant="outline" className="border-line-strong bg-surface text-ink hover:bg-chrome" disabled={removing} onClick={() => setConfirmRemoval(false)}>Cancel</Button>
+            <Button type="button" className="bg-button text-white hover:bg-button-hover" disabled={removing} onClick={() => void handleRemove()}>
+              {removing && <Loader2 size={16} className="animate-spin" />} Remove from folder
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

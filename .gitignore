@@ -1,12 +1,20 @@
 # Environment and local secrets
 .env*
 !.env.example
+.env.ecr
+!.env.ecr.example
 
 # Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 dist/
 *.egg-info/
 
@@ -26,3 +34,23 @@ coverage/
 Thumbs.db
 *.tmp
 *.swp
+
+# Local private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+carta-server-key.pem
+carta-server-cert.pem
+
+# Local planning and documentation
+/docs/
+/specs/
+
+# Terraform EC2 deployment
+infra/*.local.env
+*.tfstate*
+.terraform/
+*.tfvars
+*.tfplan
+!terraform.tfvars.example

@@ -54,3 +54,15 @@ infra/*.local.env
 *.tfvars
 *.tfplan
 !terraform.tfvars.example
+**/.terraform/
+*.tfvars
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+*.auto.tfvars
+# Terraform
+.terraform/
+*.tfstate
+backend.hcl
+crash.log

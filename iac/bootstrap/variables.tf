@@ -11,7 +11,7 @@ variable "project" {
 # One IAM policy is created per prefix. Each prefix is a state "key folder".
 variable "state_key_prefixes" {
   type    = set(string)
-  default = ["bootstrap", "dns", "dev", "prod"]
+  default = ["bootstrap", "artifacts", "audit", "dns", "dev", "prod"]
 }
 
 variable "budget_email" {

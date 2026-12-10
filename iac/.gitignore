@@ -1,0 +1,15 @@
+# Terraform local artifacts
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# NEVER ignore .terraform.lock.hcl (commit it)
+# Secrets must never be in tfvars; non-secret tfvars are fine to commit
+*.tfvars

@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euxo pipefail
+exec > >(tee -a /var/log/carta-bootstrap.log) 2>&1
+
+export DEBIAN_FRONTEND=noninteractive
+
+# Network may take a moment after boot; retry updates.
+for i in $(seq 1 30); do
+  apt-get update -y && break || sleep 10
+done
+
+apt-get upgrade -y
+apt-get install -y ca-certificates curl jq unzip docker.io docker-compose-v2
+systemctl enable --now docker
+snap install aws-cli --classic
+systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service || true
+
+# ---- Redis data volume: wait for attachment, format ONLY if empty, mount.
+DEV=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${redis_volume_id_nodash}
+for i in $(seq 1 60); do
+  [ -e "$DEV" ] && break
+  sleep 5
+done
+[ -e "$DEV" ] || { echo "Redis volume was not attached in time"; exit 1; }
+
+if ! blkid "$DEV" > /dev/null 2>&1; then
+  mkfs.ext4 -L carta-redis "$DEV"
+fi
+
+mkdir -p /var/lib/carta/redis
+grep -q 'LABEL=carta-redis' /etc/fstab || \
+  echo 'LABEL=carta-redis /var/lib/carta/redis ext4 defaults,nofail 0 2' >> /etc/fstab
+mount -a
+chown 999:999 /var/lib/carta/redis   # uid of the redis user in the official image
+
+echo "carta bootstrap finished"

@@ -66,3 +66,7 @@ crash.log
 *.tfstate
 backend.hcl
 crash.log
+
+
+infrastructure/
+infra/

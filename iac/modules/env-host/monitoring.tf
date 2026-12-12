@@ -46,3 +46,22 @@ resource "aws_cloudwatch_metric_alarm" "cpu_high" {
   alarm_actions       = [aws_sns_topic.alerts.arn]
   ok_actions          = [aws_sns_topic.alerts.arn]
 }
+
+resource "aws_cloudwatch_metric_alarm" "cert_expiry" {
+  count = var.enable_cert_alarm ? 1 : 0
+
+  alarm_name          = "${local.name}-host-cert-expiry"
+  alarm_description   = "TLS certificate under 14 days, renewal failing, or metric stopped"
+  namespace           = "Carta/Host"
+  metric_name         = "CertDaysToExpiry"
+  dimensions          = { Environment = var.environment }
+  statistic           = "Minimum"
+  period              = 3600
+  evaluation_periods  = 3
+  datapoints_to_alarm = 3
+  threshold           = 14
+  comparison_operator = "LessThanThreshold"
+  treat_missing_data  = "breaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+}

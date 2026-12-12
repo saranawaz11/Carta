@@ -70,3 +70,9 @@ variable "log_retention_days" {
 variable "alert_email" {
   type = string
 }
+
+variable "enable_cert_alarm" {
+  type        = bool
+  default     = false
+  description = "Turn on only after the host publishes the certificate metric"
+}

@@ -1,0 +1,54 @@
+name: carta_studio
+
+services:
+  proxy:
+    image: nginx:1.27-alpine
+    container_name: carta-proxy
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SERVER_NAME: ${SERVER_NAME}
+    volumes:
+      - ${CONFIG_DIR}/nginx/${NGINX_TEMPLATE_NAME}:/etc/nginx/templates/default.conf.template:ro
+      - ${CONFIG_DIR}/nginx/carta-locations.conf:/etc/nginx/carta-locations.conf:ro
+      - ${CONFIG_DIR}/nginx/carta-proxy.conf:/etc/nginx/carta-proxy.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/letsencrypt:/var/www/letsencrypt:ro
+    depends_on: [frontend, backend]
+    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/carta-studio/${ENVIRONMENT}/proxy", tag: "{{.Name}}" } }
+
+  frontend:
+    image: ${FRONTEND_IMAGE}
+    restart: unless-stopped
+    expose: ["3000"]
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/carta-studio/${ENVIRONMENT}/frontend", tag: "{{.Name}}" } }
+
+  backend:
+    image: ${BACKEND_IMAGE}
+    restart: unless-stopped
+    expose: ["8000"]
+    env_file: /etc/carta/backend.env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: https://${SERVER_NAME}
+      CLERK_AUTHORIZED_PARTIES: https://${SERVER_NAME}
+      FRONTEND_ORIGIN: https://${SERVER_NAME}
+      ENVIRONMENT: ${ENVIRONMENT}
+    depends_on:
+      redis: { condition: service_healthy }
+    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/carta-studio/${ENVIRONMENT}/backend", tag: "{{.Name}}" } }
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--dir", "/data"]
+    volumes: ["/var/lib/carta/redis:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/carta-studio/${ENVIRONMENT}/redis", tag: "{{.Name}}" } }

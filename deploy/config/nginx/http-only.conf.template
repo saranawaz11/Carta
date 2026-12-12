@@ -1,0 +1,16 @@
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+server {
+  listen 80;
+  server_name ${SERVER_NAME};
+
+  location /.well-known/acme-challenge/ {
+    root /var/www/letsencrypt;
+    default_type text/plain;
+  }
+
+  include /etc/nginx/carta-locations.conf;
+}

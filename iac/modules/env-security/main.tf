@@ -83,6 +83,18 @@ data "aws_iam_policy_document" "ec2_runtime" {
       "arn:aws:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:/${var.project}/${var.environment}/*:*"
     ]
   }
+
+    statement {
+    sid       = "PublishHostMetrics"
+    actions   = ["cloudwatch:PutMetricData"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "cloudwatch:namespace"
+      values   = ["Carta/Host"]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "ec2_runtime" {

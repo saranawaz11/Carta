@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from core import config
+from backend.core.db import engine
 from routes import (
     capture,
     chat,
@@ -32,6 +33,19 @@ app.include_router(chat.router)
 app.include_router(tasks.router)
 app.include_router(capture.router)
 app.include_router(transcription.router)
+
+from fastapi import Response
+from sqlalchemy import text
+
+@app.get("/ready")
+async def ready(response: Response):
+    try:
+        async with engine.connect() as conn:       # your SQLAlchemy engine
+            await conn.execute(text("SELECT 1"))
+    except Exception:
+        response.status_code = 503
+        return {"status": "not ready"}
+    return {"status": "ready"}
 
 
 @app.get("/test")

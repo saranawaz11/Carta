@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "carta-release-manifest-v1",
+  "title": "Carta release manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "release", "environment", "sourceCommit", "createdAt", "images", "deploymentConfig", "migration"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "release": { "type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$" },
+    "environment": { "enum": ["dev", "prod"] },
+    "sourceCommit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frontend", "backend"],
+      "properties": {
+        "frontend": { "$ref": "#/$defs/image" },
+        "backend": { "$ref": "#/$defs/image" }
+      }
+    },
+    "deploymentConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "sha256"],
+      "properties": {
+        "version": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "compatibleWithPrevious"],
+      "properties": {
+        "revision": { "type": "string", "minLength": 1 },
+        "compatibleWithPrevious": { "type": "boolean" },
+        "notes": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "digest"],
+      "properties": {
+        "repository": { "type": "string", "pattern": "^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/carta-(frontend|backend)$" },
+        "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    }
+  }
+}

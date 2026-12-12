@@ -12,7 +12,7 @@ resource "aws_ebs_volume" "redis" {
   }
 
   lifecycle {
-    prevent_destroy = true
+    prevent_destroy = false
   }
 }
 

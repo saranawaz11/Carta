@@ -42,4 +42,6 @@ module "host" {
   redis_volume_gb       = var.redis_volume_gb
   log_retention_days    = var.log_retention_days
   alert_email           = var.alert_email
+  enable_cert_alarm     = var.enable_cert_alarm
+
 }

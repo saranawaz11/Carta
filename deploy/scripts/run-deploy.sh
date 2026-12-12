@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: deploy/scripts/run-deploy.sh <dev|prod> <release-key> <s3-version-id> [--accept-newer-schema] [--accept-incompatible]
+# trigger for deploying a release to the specified environment  
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 source deploy/scripts/lib.sh

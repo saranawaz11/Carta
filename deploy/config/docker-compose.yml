@@ -10,7 +10,7 @@ services:
       SERVER_NAME: ${SERVER_NAME}
     volumes:
       - ${CONFIG_DIR}/nginx/${NGINX_TEMPLATE_NAME}:/etc/nginx/templates/default.conf.template:ro
-      - ${CONFIG_DIR}/nginx/carta-locations.conf:/etc/nginx/carta-locations.conf:ro
+      - ${CONFIG_DIR}/nginx/carta-location.conf:/etc/nginx/carta-location.conf:ro
       - ${CONFIG_DIR}/nginx/carta-proxy.conf:/etc/nginx/carta-proxy.conf:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
       - /var/www/letsencrypt:/var/www/letsencrypt:ro
@@ -21,6 +21,7 @@ services:
     image: ${FRONTEND_IMAGE}
     restart: unless-stopped
     expose: ["3000"]
+    env_file: /etc/carta/frontend.env
     environment:
       NODE_ENV: production
       PORT: "3000"

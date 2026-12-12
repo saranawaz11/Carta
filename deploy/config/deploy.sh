@@ -19,7 +19,7 @@ done
 
 REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
 STATE=/var/lib/carta/state
-LOG_GROUP="/carta/${ENVIRONMENT}/deploy"
+LOG_GROUP="/carta-studio/${ENVIRONMENT}/deploy"
 LOG_STREAM="deploys-$(date -u +%F)"
 mkdir -p "$STATE"
 
@@ -36,6 +36,13 @@ trap 'log "FAILED at line $LINENO. Running release: $(jq -r .key "$STATE/current
 
 RELEASE=$(jq -r .release "$MANIFEST")
 log "START release=$RELEASE env=$ENVIRONMENT"
+
+# Do not migrate or replace services unless the HTTPS configuration can start.
+if [ ! -s "/etc/letsencrypt/live/${SERVER_NAME}/fullchain.pem" ] \
+  || [ ! -s "/etc/letsencrypt/live/${SERVER_NAME}/privkey.pem" ]; then
+  log "ERROR TLS certificate is missing; run deploy/scripts/install-host.sh with a Certbot email before deploying"
+  exit 2
+fi
 
 # ---- 1) validate the manifest
 jq -e --arg env "$ENVIRONMENT" --arg reg "$REGISTRY" -f "$HERE/manifest-check.jq" "$MANIFEST" >/dev/null \
@@ -57,23 +64,29 @@ for svc in frontend backend; do
   export "${svc^^}_IMAGE=$repo@$digest"
 done
 
-# ---- 3) secrets -> restricted env file (never echoed, never in command lines)
-tmp=$(mktemp /etc/carta/.backend.env.XXXXXX)
+# ---- 3) secrets -> restricted env files (never echoed, never in command lines)
+backend_tmp=$(mktemp /etc/carta/.backend.env.XXXXXX)
+frontend_tmp=$(mktemp /etc/carta/.frontend.env.XXXXXX)
+trap 'rm -f "$backend_tmp" "$frontend_tmp"' EXIT
 declare -A SECRET_ENV=( [database-url]=DATABASE_URL [openai-api-key]=OPENAI_API_KEY [clerk-secret-key]=CLERK_SECRET_KEY )
 for name in "${!SECRET_ENV[@]}"; do
   value=$(aws secretsmanager get-secret-value --secret-id "carta/${ENVIRONMENT}/${name}" \
             --region "$AWS_REGION" --query SecretString --output text)
-  printf '%s=%s\n' "${SECRET_ENV[$name]}" "$value" >> "$tmp"
+  printf '%s=%s\n' "${SECRET_ENV[$name]}" "$value" >> "$backend_tmp"
+  if [ "$name" = "clerk-secret-key" ]; then
+    printf 'CLERK_SECRET_KEY=%s\n' "$value" >> "$frontend_tmp"
+  fi
 done
-chown root:root "$tmp"; chmod 600 "$tmp"; mv "$tmp" /etc/carta/backend.env
+chown root:root "$backend_tmp" "$frontend_tmp"
+chmod 600 "$backend_tmp" "$frontend_tmp"
+mv "$backend_tmp" /etc/carta/backend.env
+mv "$frontend_tmp" /etc/carta/frontend.env
+trap - EXIT
 
-# ---- 4) compose settings; HTTPS template only if a certificate exists
+# ---- 4) compose settings
 export ENVIRONMENT AWS_REGION SERVER_NAME CONFIG_DIR="$HERE"
-if [ -f "/etc/letsencrypt/live/${SERVER_NAME}/fullchain.pem" ]; then
-  export NGINX_TEMPLATE_NAME=https.conf.template; MODE=https; SCHEME=https; PORT=443
-else
-  export NGINX_TEMPLATE_NAME=http-only.conf.template; MODE=http-only; SCHEME=http; PORT=80
-fi
+export NGINX_TEMPLATE_NAME=https.conf.template
+MODE=https; SCHEME=https; PORT=443
 COMPOSE=(docker compose --project-name carta -f "$HERE/docker-compose.yml")
 
 # ---- 5) database migration, exactly once, compatibility-checked

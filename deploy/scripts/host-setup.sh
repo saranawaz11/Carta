@@ -1,13 +1,21 @@
 #!/bin/bash
-# Usage: host-setup.sh <env> <account-id> <region> <server-name> <release-bucket>
+# Usage: host-setup.sh <env> <account-id> <region> <server-name> <release-bucket> [letsencrypt-email]
 set -euo pipefail
 export PATH="$PATH:/snap/bin"
 ENVIRONMENT=$1; ACCOUNT_ID=$2; AWS_REGION=$3; SERVER_NAME=$4; RELEASE_BUCKET=$5
+CERTBOT_EMAIL="${6:-}"
 
 apt-get update -y
 apt-get install -y certbot
 mkdir -p /etc/carta /opt/carta/config /var/lib/carta/state /var/www/letsencrypt
 chmod 700 /etc/carta
+
+if [ ! -s "/etc/letsencrypt/live/${SERVER_NAME}/fullchain.pem" ] \
+  || [ ! -s "/etc/letsencrypt/live/${SERVER_NAME}/privkey.pem" ]; then
+  [ -n "$CERTBOT_EMAIL" ] || { echo "ERROR: a Certbot email is required to request the initial TLS certificate" >&2; exit 1; }
+  certbot certonly --standalone --non-interactive --agree-tos \
+    --email "$CERTBOT_EMAIL" --domain "$SERVER_NAME"
+fi
 
 cat > /etc/carta/host.env <<EOF
 ENVIRONMENT=$ENVIRONMENT

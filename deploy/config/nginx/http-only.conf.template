@@ -12,5 +12,5 @@ server {
     default_type text/plain;
   }
 
-  include /etc/nginx/carta-locations.conf;
+  include /etc/nginx/carta-location.conf;
 }

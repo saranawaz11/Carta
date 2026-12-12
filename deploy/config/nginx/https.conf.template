@@ -30,5 +30,5 @@ server {
   ssl_session_tickets off;
   client_max_body_size 25m;
 
-  include /etc/nginx/carta-locations.conf;
+  include /etc/nginx/carta-location.conf;
 }

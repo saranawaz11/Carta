@@ -15,6 +15,17 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 
+FROM builder AS test
+
+ENV PATH=/opt/venv/bin:$PATH
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --group dev --no-install-project
+
+COPY . .
+
+CMD ["python", "-m", "pytest", "-q"]
+
 
 FROM python:3.11-slim AS runtime
 

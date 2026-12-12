@@ -19,6 +19,7 @@ REG="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
 REL="carta-studio-releases-${AWS_ACCOUNT_ID}-${AWS_REGION}"
 KEY="releases/${ENVIRONMENT}/${VERSION}.json"
 COMMIT=$(git rev-parse HEAD); TAG="${VERSION}-${COMMIT:0:7}"
+TEST_IMAGE="$REG/carta-backend-test:$TAG"
 
 aws s3api head-object --bucket "$REL" --key "$KEY" >/dev/null 2>&1 \
   && die "$KEY already exists; release versions are write-once. Choose a new version."
@@ -29,9 +30,10 @@ docker build --platform linux/amd64 -t "$REG/carta-frontend:$TAG" \
   --build-arg NEXT_PUBLIC_API_URL="$NEXT_PUBLIC_API_URL" \
   --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY" "$FRONTEND_DIR"
 docker build --platform linux/amd64 -t "$REG/carta-backend:$TAG" "$BACKEND_DIR"
+docker build --platform linux/amd64 --target test -t "$TEST_IMAGE" "$BACKEND_DIR"
 
 echo "== checks"
-bash deploy/scripts/checks.sh "$REG/carta-backend:$TAG" "$REG/carta-frontend:$TAG"
+bash deploy/scripts/checks.sh "$REG/carta-backend:$TAG" "$TEST_IMAGE"
 MIG_REV=$(docker run --rm "$REG/carta-backend:$TAG" alembic heads | awk 'NR==1{print $1}')
 [ -n "$MIG_REV" ] || die "could not read Alembic head"
 

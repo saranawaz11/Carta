@@ -16,10 +16,13 @@ type ServerMessage =
   | { type: "delta" | "completed"; item_id: string; text: string; order: number }
   | { type: "error"; message: string };
 
-function websocketUrl(): string {
+export function websocketUrl(): string {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
   if (!apiUrl) throw new Error("The API URL is not configured.");
-  const url = new URL("/ws/transcribe", apiUrl);
+  const url = new URL(apiUrl);
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/ws/transcribe`;
+  url.search = "";
+  url.hash = "";
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
 }

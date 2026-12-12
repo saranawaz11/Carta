@@ -36,6 +36,7 @@ services:
     environment:
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINS: https://${SERVER_NAME}
+      CLERK_ISSUER: ${CLERK_ISSUER:?Clerk issuer must be configured}
       CLERK_AUTHORIZED_PARTIES: https://${SERVER_NAME}
       FRONTEND_ORIGIN: https://${SERVER_NAME}
       ENVIRONMENT: ${ENVIRONMENT}

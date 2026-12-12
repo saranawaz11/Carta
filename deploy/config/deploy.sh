@@ -84,7 +84,8 @@ mv "$frontend_tmp" /etc/carta/frontend.env
 trap - EXIT
 
 # ---- 4) compose settings
-export ENVIRONMENT AWS_REGION SERVER_NAME CONFIG_DIR="$HERE"
+CLERK_ISSUER=$(jq -er --arg env "$ENVIRONMENT" '.[$env] | select(type == "string" and startswith("https://"))' "$HERE/clerk-issuers.json")
+export ENVIRONMENT AWS_REGION SERVER_NAME CLERK_ISSUER CONFIG_DIR="$HERE"
 export NGINX_TEMPLATE_NAME=https.conf.template
 MODE=https; SCHEME=https; PORT=443
 COMPOSE=(docker compose --project-name carta -f "$HERE/docker-compose.yml")

@@ -55,7 +55,7 @@ aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS 
 for svc in frontend backend; do
   repo=$(jq -r ".images.$svc.repository" "$MANIFEST")
   digest=$(jq -r ".images.$svc.digest" "$MANIFEST")
-  found=$(aws ecr batch-get-image --repository-name "carta-$svc" --image-ids imageDigest="$digest" \
+  found=$(aws ecr batch-get-image --repository-name "carta-studio-$svc" --image-ids imageDigest="$digest" \
             --region "$AWS_REGION" --query 'images[0].imageId.imageDigest' --output text)
   [ "$found" = "$digest" ] || { log "ERROR $svc digest $digest is not in ECR"; exit 4; }
   docker pull "$repo@$digest" >/dev/null

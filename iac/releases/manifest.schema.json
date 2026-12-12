@@ -46,7 +46,7 @@
       "additionalProperties": false,
       "required": ["repository", "digest"],
       "properties": {
-        "repository": { "type": "string", "pattern": "^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/carta-(frontend|backend)$" },
+        "repository": { "type": "string", "pattern": "^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/carta-studio-(frontend|backend)$" },
         "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
       }
     }

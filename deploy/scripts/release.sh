@@ -19,29 +19,29 @@ REG="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
 REL="carta-studio-releases-${AWS_ACCOUNT_ID}-${AWS_REGION}"
 KEY="releases/${ENVIRONMENT}/${VERSION}.json"
 COMMIT=$(git rev-parse HEAD); TAG="${VERSION}-${COMMIT:0:7}"
-TEST_IMAGE="$REG/carta-backend-test:$TAG"
+TEST_IMAGE="$REG/carta-studio-backend-test:$TAG"
 
 aws s3api head-object --bucket "$REL" --key "$KEY" >/dev/null 2>&1 \
   && die "$KEY already exists; release versions are write-once. Choose a new version."
 
 echo "== build ($ENVIRONMENT, $TAG)"
 aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REG" >/dev/null
-docker build --platform linux/amd64 -t "$REG/carta-frontend:$TAG" \
+docker build --platform linux/amd64 -t "$REG/carta-studio-frontend:$TAG" \
   --build-arg NEXT_PUBLIC_API_URL="$NEXT_PUBLIC_API_URL" \
   --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY" "$FRONTEND_DIR"
-docker build --platform linux/amd64 -t "$REG/carta-backend:$TAG" "$BACKEND_DIR"
+docker build --platform linux/amd64 -t "$REG/carta-studio-backend:$TAG" "$BACKEND_DIR"
 docker build --platform linux/amd64 --target test -t "$TEST_IMAGE" "$BACKEND_DIR"
 
 echo "== checks"
-bash deploy/scripts/checks.sh "$REG/carta-backend:$TAG" "$TEST_IMAGE"
-MIG_REV=$(docker run --rm "$REG/carta-backend:$TAG" alembic heads | awk 'NR==1{print $1}')
+bash deploy/scripts/checks.sh "$REG/carta-studio-backend:$TAG" "$TEST_IMAGE"
+MIG_REV=$(docker run --rm "$REG/carta-studio-backend:$TAG" alembic heads | awk 'NR==1{print $1}')
 [ -n "$MIG_REV" ] || die "could not read Alembic head"
 
 echo "== push and resolve digests"
-docker push "$REG/carta-frontend:$TAG" >/dev/null
-docker push "$REG/carta-backend:$TAG" >/dev/null
+docker push "$REG/carta-studio-frontend:$TAG" >/dev/null
+docker push "$REG/carta-studio-backend:$TAG" >/dev/null
 digest_of() { aws ecr describe-images --repository-name "$1" --image-ids imageTag="$TAG" --region "$AWS_REGION" --query 'imageDetails[0].imageDigest' --output text; }
-FE_DIGEST=$(digest_of carta-frontend); BE_DIGEST=$(digest_of carta-backend)
+FE_DIGEST=$(digest_of carta-studio-frontend); BE_DIGEST=$(digest_of carta-studio-backend)
 
 echo "== deployment config bundle"
 TMP=$(mktemp -d)
@@ -51,7 +51,7 @@ put_once "$REL" "releases/${ENVIRONMENT}/config/${CFG_VER}.tar.gz" "$TMP/config.
 
 echo "== manifest"
 jq -n --arg release "$VERSION" --arg env "$ENVIRONMENT" --arg commit "$COMMIT" --arg now "$(date -u +%FT%TZ)" \
-  --arg fre "$REG/carta-frontend" --arg fdg "$FE_DIGEST" --arg bre "$REG/carta-backend" --arg bdg "$BE_DIGEST" \
+  --arg fre "$REG/carta-studio-frontend" --arg fdg "$FE_DIGEST" --arg bre "$REG/carta-studio-backend" --arg bdg "$BE_DIGEST" \
   --arg cv "$CFG_VER" --arg cs "$CFG_SHA" --arg rev "$MIG_REV" --argjson compat "$COMPAT" '{
     schemaVersion: 1, release: $release, environment: $env, sourceCommit: $commit, createdAt: $now,
     images: { frontend: {repository: $fre, digest: $fdg}, backend: {repository: $bre, digest: $bdg} },

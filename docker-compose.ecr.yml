@@ -3,7 +3,7 @@ name: carta
 x-backend-env: &backend-env
   REDIS_URL: redis://redis:6379/0
 
-x-backend-image: &backend-image ${BACKEND_REPO:-carta-backend}:${IMAGE_TAG:-v1.0.0}
+x-backend-image: &backend-image ${BACKEND_REPO:-carta-studio-backend}:${IMAGE_TAG:-v1.0.0}
 
 services:
   redis:
@@ -69,7 +69,7 @@ services:
 
   frontend:
     container_name: carta-frontend
-    image: ${FRONTEND_REPO:-carta-frontend}:${IMAGE_TAG:-v1.0.0}
+    image: ${FRONTEND_REPO:-carta-studio-frontend}:${IMAGE_TAG:-v1.0.0}
     build:
       context: ./frontend
       args:

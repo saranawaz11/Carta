@@ -70,7 +70,7 @@ frontend_tmp=$(mktemp /etc/carta/.frontend.env.XXXXXX)
 trap 'rm -f "$backend_tmp" "$frontend_tmp"' EXIT
 declare -A SECRET_ENV=( [database-url]=DATABASE_URL [openai-api-key]=OPENAI_API_KEY [clerk-secret-key]=CLERK_SECRET_KEY )
 for name in "${!SECRET_ENV[@]}"; do
-  value=$(aws secretsmanager get-secret-value --secret-id "carta/${ENVIRONMENT}/${name}" \
+  value=$(aws secretsmanager get-secret-value --secret-id "carta-studio/${ENVIRONMENT}/${name}" \
             --region "$AWS_REGION" --query SecretString --output text)
   printf '%s=%s\n' "${SECRET_ENV[$name]}" "$value" >> "$backend_tmp"
   if [ "$name" = "clerk-secret-key" ]; then

@@ -1,1 +1,2 @@
 deploy/config/manifest-check.jq text eol=lf
+deploy/config/*.sh text eol=lf

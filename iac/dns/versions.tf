@@ -14,7 +14,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project   = "carta"
+      Project   = "carta-studio-lab"
       ManagedBy = "terraform"
       Stack     = "dns"
     }

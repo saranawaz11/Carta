@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euxo pipefail
-exec > >(tee -a /var/log/carta-bootstrap.log) 2>&1
+exec > >(tee -a /var/log/${app_name}-bootstrap.log) 2>&1
 
 export DEBIAN_FRONTEND=noninteractive
 
@@ -24,13 +24,13 @@ done
 [ -e "$DEV" ] || { echo "Redis volume was not attached in time"; exit 1; }
 
 if ! blkid "$DEV" > /dev/null 2>&1; then
-  mkfs.ext4 -L carta-redis "$DEV"
+  mkfs.ext4 -L ${redis_label} "$DEV"
 fi
 
-mkdir -p /var/lib/carta/redis
-grep -q 'LABEL=carta-redis' /etc/fstab || \
-  echo 'LABEL=carta-redis /var/lib/carta/redis ext4 defaults,nofail 0 2' >> /etc/fstab
+mkdir -p /var/lib/${app_name}/redis
+grep -q 'LABEL=${redis_label}' /etc/fstab || \
+  echo 'LABEL=${redis_label} /var/lib/${app_name}/redis ext4 defaults,nofail 0 2' >> /etc/fstab
 mount -a
-chown 999:999 /var/lib/carta/redis   # uid of the redis user in the official image
+chown 999:999 /var/lib/${app_name}/redis   # uid of the redis user in the official image
 
-echo "carta bootstrap finished"
+echo "${app_name} bootstrap finished"

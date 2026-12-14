@@ -17,29 +17,31 @@ module "security" {
   environment                 = var.environment
   ecr_repository_arns         = [for r in data.aws_ecr_repository.images : r.arn]
   release_bucket_arn          = data.aws_s3_bucket.releases.arn
-  secret_recovery_window_days = 7
-  role_name_suffix            = "host"
+  secret_recovery_window_days = 30
+  role_name_suffix            = "server"
 }
 
 locals {
-  hostname = "${var.environment}.${var.domain_name}"
+  hostname = var.domain_name
 }
 
 module "host" {
   source = "../../modules/env-host"
 
-  project               = var.project
-  environment           = var.environment
-  hostname              = local.hostname
-  zone_id               = var.dns_zone_id
-  create_dns_record     = var.create_dns_record
-  instance_profile_name = module.security.instance_profile_name
-  availability_zone     = var.availability_zone
-  vpc_cidr              = var.vpc_cidr
-  subnet_cidr           = var.subnet_cidr
-  instance_type         = var.instance_type
-  root_volume_gb        = var.root_volume_gb
-  redis_volume_gb       = var.redis_volume_gb
-  log_retention_days    = var.log_retention_days
-  alert_email           = var.alert_email
+  project                = var.project
+  environment            = var.environment
+  hostname               = local.hostname
+  zone_id                = var.dns_zone_id
+  create_dns_record      = var.create_dns_record
+  instance_profile_name  = module.security.instance_profile_name
+  availability_zone      = var.availability_zone
+  vpc_cidr               = var.vpc_cidr
+  subnet_cidr            = var.subnet_cidr
+  instance_type          = var.instance_type
+  root_volume_gb         = var.root_volume_gb
+  redis_volume_gb        = var.redis_volume_gb
+  termination_protection = true
+  log_retention_days     = var.log_retention_days
+  alert_email            = var.alert_email
+  enable_cert_alarm      = var.enable_cert_alarm
 }

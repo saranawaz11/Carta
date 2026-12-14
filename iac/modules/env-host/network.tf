@@ -1,5 +1,7 @@
 locals {
-  name = "${var.project}-${var.environment}"
+  name           = "${var.project}-${var.environment}"
+  app_name       = trimsuffix(var.project, "-studio")
+  metrics_prefix = "${upper(substr(local.app_name, 0, 1))}${substr(local.app_name, 1, -1)}"
 }
 
 resource "aws_vpc" "this" {

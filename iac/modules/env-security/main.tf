@@ -4,6 +4,7 @@ data "aws_region" "current" {}
 locals {
   name      = "${var.project}-${var.environment}"
   role_name = "${var.project}-${var.environment}-${var.role_name_suffix}"
+  app_name  = trimsuffix(var.project, "-studio")
 }
 
 # ---- Secret containers only. Values are added out of band (never in Terraform).
@@ -84,7 +85,7 @@ data "aws_iam_policy_document" "ec2_runtime" {
     ]
   }
 
-    statement {
+  statement {
     sid       = "PublishHostMetrics"
     actions   = ["cloudwatch:PutMetricData"]
     resources = ["*"]
@@ -92,8 +93,14 @@ data "aws_iam_policy_document" "ec2_runtime" {
     condition {
       test     = "StringEquals"
       variable = "cloudwatch:namespace"
-      values   = ["Carta/Host"]
+      values   = ["${upper(substr(local.app_name, 0, 1))}${substr(local.app_name, 1, -1)}/Host", "CWAgent"]
     }
+  }
+
+  statement {
+    sid       = "ReadHostMetadataForMetrics"
+    actions   = ["ec2:DescribeTags", "ec2:DescribeVolumes"]
+    resources = ["*"]
   }
 }
 

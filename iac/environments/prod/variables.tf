@@ -23,7 +23,8 @@ variable "subnet_cidr" {
 }
 
 variable "instance_type" {
-  type = string
+  type    = string
+  default = "t3.medium"
 }
 
 variable "root_volume_gb" {
@@ -51,5 +52,12 @@ variable "alert_email" {
 }
 
 variable "log_retention_days" {
-  type = number
+  type    = number
+  default = 30
+}
+
+variable "enable_cert_alarm" {
+  type        = bool
+  default     = true
+  description = "Disable temporarily until the host publishes the certificate metric"
 }

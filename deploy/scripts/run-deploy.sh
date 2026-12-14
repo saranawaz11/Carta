@@ -14,4 +14,4 @@ fi
 
 ID=$(find_instance "$ENVIRONMENT")
 FLAGS="$*"
-ssm_run "$ID" "/usr/local/bin/carta-launcher '$KEY' '$VID' $FLAGS"
+ssm_run "$ID" "/usr/local/bin/${APP_NAME}-launcher '$KEY' '$VID' $FLAGS"

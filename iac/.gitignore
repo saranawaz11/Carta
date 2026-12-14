@@ -13,3 +13,8 @@ override.tf.json
 # NEVER ignore .terraform.lock.hcl (commit it)
 # Secrets must never be in tfvars; non-secret tfvars are fine to commit
 *.tfvars
+
+dns/backend.hcl
+audit/backend.hcl
+artifacts/backend.hcl
+bootstrap/backend.tf

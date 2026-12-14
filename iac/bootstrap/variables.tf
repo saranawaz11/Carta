@@ -5,10 +5,9 @@ variable "aws_region" {
 
 variable "project" {
   type    = string
-  default = "carta-studio"
+  default = "carta-studio-lab"
 }
 
-# One IAM policy is created per prefix. Each prefix is a state "key folder".
 variable "state_key_prefixes" {
   type    = set(string)
   default = ["bootstrap", "artifacts", "audit", "dns", "dev", "prod"]

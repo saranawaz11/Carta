@@ -5,7 +5,7 @@ locals {
 data "aws_iam_policy_document" "deploy_ssm" {
   for_each = local.deploy_environments
 
-  # Only hosts whose Environment tag matches (set by each root's default_tags).
+  # Only hosts whose Environment tag matches 
   statement {
     sid       = "RunDeployerOnOwnEnvironmentHost"
     actions   = ["ssm:SendCommand"]

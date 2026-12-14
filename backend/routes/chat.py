@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
+from openai import APIError
 from sqlalchemy.orm import Session
 
 from core.auth import get_current_user_id
@@ -48,6 +49,9 @@ def chat(
         except redis_service.ScopedStorageError as error:
             logger.warning("Scoped chat storage failed: %s", error)
             yield json.dumps({"error": str(error)}) + "\n"
+        except APIError as error:
+            logger.warning("CARTA_OPENAI_ERROR %s", type(error).__name__)
+            yield json.dumps({"error": "The assistant failed. Please try again."}) + "\n"
         except Exception:
             logger.exception("Chat stream failed")
             yield json.dumps({"error": "The assistant failed. Please try again."}) + "\n"

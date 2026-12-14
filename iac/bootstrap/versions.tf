@@ -14,7 +14,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project   = "carta-studio"
+      Project   = "${var.project}"
       ManagedBy = "terraform"
       Stack     = "bootstrap"
     }

@@ -1,9 +1,11 @@
 import re
+import logging
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from fastapi import BackgroundTasks
+from openai import APIError
 from sqlalchemy.orm import Session
 
 import llm
@@ -15,6 +17,7 @@ from services import embedding, notes as notes_service, tasks as tasks_service
 from services.tasks import TaskDateResolutionError
 
 SYNC_BATCH = 5
+logger = logging.getLogger(__name__)
 
 
 def _clean_title(title: str | None) -> str:
@@ -53,6 +56,8 @@ def capture(
             request.timezone,
         )
     except Exception as error:
+        if isinstance(error, APIError):
+            logger.warning("CARTA_OPENAI_ERROR %s", type(error).__name__)
         return {
             "outcome": "message",
             "message": f"I couldn't process that capture: {str(error)}",

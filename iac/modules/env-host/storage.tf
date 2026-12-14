@@ -1,5 +1,5 @@
-# Redis data lives on its own encrypted volume. prevent_destroy stops an
-# accidental delete; replacing the instance re-attaches the same volume.
+# Redis data lives on its own encrypted volume; replacing the instance
+# re-attaches the same volume.
 resource "aws_ebs_volume" "redis" {
   availability_zone = var.availability_zone
   size              = var.redis_volume_gb

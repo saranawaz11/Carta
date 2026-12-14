@@ -5,7 +5,7 @@ variable "aws_region" {
 
 variable "project" {
   type    = string
-  default = "carta-studio"
+  default = "carta-studio-lab"
 }
 
 variable "image_names" {

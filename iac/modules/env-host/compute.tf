@@ -19,6 +19,8 @@ resource "aws_instance" "host" {
 
   user_data = templatefile("${path.module}/user_data.sh.tftpl", {
     redis_volume_id_nodash = replace(aws_ebs_volume.redis.id, "-", "")
+    app_name               = local.app_name
+    redis_label            = "${substr(local.app_name, 0, 10)}-redis"
   })
   user_data_replace_on_change = false
 

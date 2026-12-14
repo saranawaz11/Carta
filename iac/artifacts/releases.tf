@@ -147,8 +147,7 @@ data "aws_iam_policy_document" "releases_bucket" {
     }
   }
 
-  # No one deletes release objects or versions. To ever delete, change this
-  # policy through Terraform on purpose.
+  # No one deletes release objects or versions.
   statement {
     sid       = "DenyDeletes"
     effect    = "Deny"

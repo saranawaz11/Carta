@@ -1,5 +1,10 @@
 variable "project" {
   type = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", var.project))
+    error_message = "Project must contain lowercase letters, digits, and single hyphens."
+  }
 }
 
 variable "environment" {

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -17,6 +19,7 @@ from routes import (
 )
 
 app = FastAPI()
+logger = logging.getLogger(__name__)
 
 app.add_middleware(
     CORSMiddleware,
@@ -41,6 +44,7 @@ def ready(response: Response):
         with get_engine().connect() as conn:
             conn.execute(text("SELECT 1"))
     except Exception:
+        logger.warning("CARTA_DATABASE_ERROR readiness check failed")
         response.status_code = 503
         return {"status": "not ready"}
     return {"status": "ready"}

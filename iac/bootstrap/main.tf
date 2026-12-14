@@ -1,3 +1,7 @@
+# S3 bucket that stores Terraform state file
+# IAM policies that control who can read and write it
+
+
 data "aws_caller_identity" "current" {}
 
 locals {
@@ -5,26 +9,25 @@ locals {
   bucket_name = "${var.project}-tfstate-${local.account_id}-${var.aws_region}"
 }
 
-# ---------------------------------------------------------------------------
-# State bucket
-# ---------------------------------------------------------------------------
+# state bucket
 resource "aws_s3_bucket" "tfstate" {
   bucket        = local.bucket_name
+  # means it can't be deleted while it still has files.
   force_destroy = false
 
   lifecycle {
+    # prevent accidental deletion of the bucket
     prevent_destroy = true
   }
 }
-
+# access is controlled only by IAM and bucket policies
 resource "aws_s3_bucket_ownership_controls" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
-
   rule {
     object_ownership = "BucketOwnerEnforced"
   }
 }
-
+# Makes it impossible for the bucket to be publicly accessible
 resource "aws_s3_bucket_public_access_block" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
 
@@ -33,15 +36,14 @@ resource "aws_s3_bucket_public_access_block" "tfstate" {
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
-
+# Keeps old versions of objects in the bucket -> bad apply -> rollback possible
 resource "aws_s3_bucket_versioning" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
-
   versioning_configuration {
     status = "Enabled"
   }
 }
-
+# Keys in rest of the bucket are encrypted 
 resource "aws_s3_bucket_server_side_encryption_configuration" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
 
@@ -62,23 +64,17 @@ resource "aws_s3_bucket_lifecycle_configuration" "tfstate" {
     status = "Enabled"
 
     filter {}
-
     noncurrent_version_expiration {
       noncurrent_days           = 90
       newer_noncurrent_versions = 20
     }
-
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
     }
   }
-
   depends_on = [aws_s3_bucket_versioning.tfstate]
 }
-
-# ---------------------------------------------------------------------------
-# Bucket policy: TLS only, TLS >= 1.2, same-account principals only
-# ---------------------------------------------------------------------------
+# Guardrails: enforce secure transport, TLS >= 1.2, and same-account access only
 data "aws_iam_policy_document" "tfstate_bucket" {
   statement {
     sid     = "DenyInsecureTransport"
@@ -121,7 +117,6 @@ data "aws_iam_policy_document" "tfstate_bucket" {
       values   = ["1.2"]
     }
   }
-
   statement {
     sid     = "DenyOtherAccounts"
     effect  = "Deny"
@@ -130,12 +125,10 @@ data "aws_iam_policy_document" "tfstate_bucket" {
       aws_s3_bucket.tfstate.arn,
       "${aws_s3_bucket.tfstate.arn}/*",
     ]
-
     principals {
       type        = "*"
       identifiers = ["*"]
     }
-
     condition {
       test     = "StringNotEquals"
       variable = "aws:PrincipalAccount"
@@ -150,12 +143,7 @@ resource "aws_s3_bucket_policy" "tfstate" {
 
   depends_on = [aws_s3_bucket_public_access_block.tfstate]
 }
-
-# ---------------------------------------------------------------------------
-# Per-prefix IAM policies (state + .tflock read/write/delete).
-# No s3:DeleteObjectVersion on purpose: state history can't be wiped.
-# Attach these to operator roles later (dev operator gets only "dev", etc.).
-# ---------------------------------------------------------------------------
+# TURN each defined state key prefix into an IAM policy for access control
 data "aws_iam_policy_document" "state_access" {
   for_each = var.state_key_prefixes
 

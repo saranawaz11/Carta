@@ -75,3 +75,111 @@ Use `docker compose logs -f frontend`, `docker compose logs -f redis`, or `docke
 If a host port is occupied, change the host side of the mapping (for example `8001:8000`) and update `NEXT_PUBLIC_API_URL` accordingly; changing the frontend host port also requires matching `FRONTEND_ORIGIN` and `CLERK_AUTHORIZED_PARTIES`. Rebuild after changing public frontend values.
 
 The named Redis volume survives normal stops and restarts. The old local PostgreSQL volume is not used or deleted. Do not use `docker compose down -v`, which deletes named volumes.
+
+## AWS Terraform
+
+The `iac` stacks keep shared state, budget, DNS and release artifacts separate
+from the dev and prod hosts; the CloudTrail audit stack is optional. Each host
+uses an EIP and public subnet without a NAT gateway. Redis keeps its separate
+volume and snapshots because it stores chat history and in-progress actions.
+Dev can be stopped outside working hours, but its status alarm treats missing
+data as a failure and will alert while it is stopped.
+
+Dev defaults to `t3.small` and 14-day log retention; prod defaults to
+`t3.medium` and 30 days. Existing `*.tfvars` values override these defaults:
+update them too. These files are Git-ignored; preserve the prod availability
+zone and Redis volume size when configuring another workstation. Reducing log
+retention eventually deletes older logs.
+Existing EBS volumes cannot be shrunk: retain the 30 GB dev root disk, or
+set 20 GB when creating or deliberately rebuilding the host after backing up
+its root disk. Rebuilding requires host setup and deployment again. Do not
+shrink the existing Redis volume.
+
+### Deployment name
+
+Set `PROJECT_NAME` once in `deploy/config/app.env` for the deployment shell
+scripts and release bundle. Use lowercase letters, digits and single hyphens.
+The default `carta-studio` keeps the existing AWS names and derives the host
+and Docker name `carta`. A trailing `-studio` is removed for host names;
+otherwise the project name is used as-is. The Redis filesystem label uses
+the first ten characters of the host name plus `-redis`. Different project
+names can therefore share a host name or filesystem label; do not deploy
+them onto the same host or attach volumes with conflicting labels.
+
+Terraform is configured separately: set its `project` variable to the same
+value in bootstrap, artifacts, dev, prod and the optional audit stack. Check
+their ignored `*.tfvars` files and backend/state configuration; changing the
+shell setting does not rename Terraform resources or move state. The domain,
+Clerk issuer and public URLs are independent and must be configured separately.
+The `CARTA_*` log markers are stable monitoring identifiers, not resource names.
+For an existing host, rerun `deploy/scripts/install-host.sh` before deploying
+the first release with this naming configuration; the host and release names
+must match.
+
+**Do not change the name in place on a running deployment.** Terraform may
+replace resources, while existing services, Redis mounts and data remain under
+the old names; changing a setting does not migrate them. Back up and test
+restoring Redis and other data, review every stack's plan and state, and plan
+a maintenance window. Prefer deploying a new host with the new name, restoring
+the data without formatting an existing volume, reinstalling host setup and
+deploying a new release, then deliberately cutting over the EIP/DNS. Existing
+instances ignore user-data changes, so changing Terraform alone will not
+reconfigure their mounts. Keep the old resources until the new deployment and
+backups are verified; handle EIP, DNS and state ownership explicitly.
+
+Prod serves `cartastudio.me`, while dev serves `dev.cartastudio.me`. Before
+applying prod, check whether an apex A record already exists and who owns it.
+Terraform does not overwrite existing records. If prod state already tracks
+`prod.cartastudio.me`, back up state and remove that record from state with
+`terraform state rm 'module.host.aws_route53_record.host[0]'` from
+`iac/environments/prod` (the old AWS record remains). Import an existing apex
+record with `terraform import -var-file=prod.tfvars 'module.host.aws_route53_record.host[0]' '<zone-id>_cartastudio.me_A'`;
+if another Terraform state manages it, remove it from that state first. Import
+before planning; if there is no apex record, let Terraform create it. Coordinate
+the cutover and inspect the plan before changing traffic. Once DNS points to
+the prod EIP, stop the existing proxy if it occupies port 80, run host setup
+with a Certbot email, deploy, and smoke-test prod. Certbot uses standalone
+mode, so plan for downtime. Remove the old subdomain record separately only
+after confirming it is unused.
+
+### Monitoring
+
+Apply the environment Terraform plans, then rerun
+`deploy/scripts/install-host.sh <dev|prod> <certbot-email>` on each existing
+host to install the CloudWatch agent and host-health timer. Publish and deploy a
+new release to enable the nginx status logs and backend signals. Confirm the
+SNS email subscription; outside `us-east-1`, the Route 53 alarm uses a second
+SNS topic in `us-east-1`, which also requires confirmation. Before applying,
+review the extra recurring costs for the health check, custom metrics, alarms,
+and ingested logs. Per environment this adds up to 16 alarms, eight log-derived
+metrics, host metrics, and one health check, in addition to existing alarms.
+Alarms may fire until the host is set up and a release is deployed.
+
+The public Route 53 check requests `https://<host>/api/ready` and alerts when
+it is unhealthy. It exercises nginx, backend, and the database, but Route 53
+does **not** validate the TLS certificate; the separate certificate-expiry
+alarm checks expiration only and is enabled by default. Existing `*.tfvars` can
+override `enable_cert_alarm`; enable it after the host publishes its metric.
+The host monitor also checks that all four containers are running, Redis is
+healthy, and the Redis volume is mounted. It does not count container restarts.
+
+Memory over 85% and either root or Redis disk over 80% for five minutes alert;
+missing host metrics also alert. Nginx 5xx alerts at five events per five
+minutes, and 401s at ten. Backend errors, failed deploys, and OpenAI,
+transcription, Redis, or database error signals alert on one event per five
+minutes. Tune these thresholds for actual traffic. OpenAI and Redis log
+signals cover the instrumented error paths, not every possible SDK failure.
+The DLM alarms report failed snapshot creation and missing daily successes;
+the missing alarm can take more than two days to fire because CloudWatch
+evaluates sparse daily metrics. Check snapshots and test restores separately.
+
+New nginx access logs contain only status codes, and the added backend signals
+omit request contents and tokens. Do not put credentials in URLs or enable
+request-body logging. Existing application exception logs should also be
+reviewed before forwarding sensitive workloads. Log retention is 14 days in
+dev and 30 days in prod unless overridden. Set an OpenAI spend alert in the
+OpenAI dashboard separately; AWS Budgets does not track that bill. Stopping dev
+will also trigger missing-data and public-health alarms.
+
+For permanent, console-only cleanup and domain guidance, see
+[SHUTDOWN.md](SHUTDOWN.md).

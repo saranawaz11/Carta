@@ -33,8 +33,8 @@ def _get_client() -> redis.Redis | None:
     )
     try:
         client.ping()
-    except redis.RedisError as error:
-        logger.warning("Redis is unavailable: %s", error)
+    except redis.RedisError:
+        logger.warning("CARTA_REDIS_ERROR Redis is unavailable")
         return None
     _client = client
     return _client
@@ -50,8 +50,8 @@ def get_chat_history(user_id: str) -> list[dict[str, Any]]:
         return []
     try:
         raw = client.get(_history_key(user_id))
-    except redis.RedisError as error:
-        logger.warning("Failed to read chat history: %s", error)
+    except redis.RedisError:
+        logger.warning("CARTA_REDIS_ERROR Failed to read chat history")
         return []
     if not raw:
         return []
@@ -73,8 +73,8 @@ def save_chat_history(user_id: str, messages: list[dict[str, Any]]) -> bool:
             json.dumps(messages, ensure_ascii=False, default=str),
             ex=HISTORY_TTL_SECONDS,
         )
-    except redis.RedisError as error:
-        logger.warning("Failed to save chat history: %s", error)
+    except redis.RedisError:
+        logger.warning("CARTA_REDIS_ERROR Failed to save chat history")
         return False
     return True
 
@@ -126,6 +126,11 @@ class ScopedStorageConflict(ScopedStorageError):
     pass
 
 
+def _redis_storage_error(message: str) -> ScopedStorageError:
+    logger.warning("CARTA_REDIS_ERROR %s", message)
+    return ScopedStorageError(message)
+
+
 def _strict_client() -> redis.Redis:
     client = _get_client()
     if client is None:
@@ -149,7 +154,7 @@ def get_chat_history_strict(user_id: str) -> list[dict[str, Any]]:
     try:
         raw = _strict_client().get(_history_key(user_id))
     except redis.RedisError as error:
-        raise ScopedStorageError("Failed to read chat history") from error
+        raise _redis_storage_error("Failed to read chat history") from error
     if raw is None:
         return []
     try:
@@ -165,7 +170,7 @@ def get_active_conversation_id(user_id: str) -> UUID | None:
     try:
         raw = _strict_client().get(_active_scope_key(user_id))
     except redis.RedisError as error:
-        raise ScopedStorageError("Failed to read active conversation") from error
+        raise _redis_storage_error("Failed to read active conversation") from error
     if raw is None:
         return None
     try:
@@ -200,7 +205,7 @@ def create_scoped_conversation(
             str(conversation_id),
         )
     except redis.RedisError as error:
-        raise ScopedStorageError("Failed to create scoped conversation") from error
+        raise _redis_storage_error("Failed to create scoped conversation") from error
     if not created:
         raise ScopedStorageConflict("Conversation already exists")
 
@@ -209,7 +214,7 @@ def get_scoped_conversation(user_id: str, conversation_id: UUID) -> ScopedConver
     try:
         raw = _strict_client().get(_scoped_key(user_id, conversation_id))
     except redis.RedisError as error:
-        raise ScopedStorageError("Failed to read scoped conversation") from error
+        raise _redis_storage_error("Failed to read scoped conversation") from error
     if raw is None:
         raise ScopedStorageError("Scoped conversation is unavailable")
     try:
@@ -256,7 +261,7 @@ def save_scoped_conversation(
             str(conversation_id),
         )
     except redis.RedisError as error:
-        raise ScopedStorageError("Failed to save scoped conversation") from error
+        raise _redis_storage_error("Failed to save scoped conversation") from error
     if result == 0:
         raise ScopedStorageError("Scoped conversation is unavailable")
     if result != 1:
@@ -293,7 +298,7 @@ def create_folder_action(user_id: str, action: StoredFolderAction) -> None:
             ttl,
         )
     except redis.RedisError as error:
-        raise ScopedStorageError("Failed to store folder action") from error
+        raise _redis_storage_error("Failed to store folder action") from error
     if not created:
         raise ScopedStorageConflict("Folder action already exists")
 
@@ -303,7 +308,7 @@ def get_folder_action(user_id: str, proposal_id: UUID) -> StoredFolderAction:
         key = _proposal_key(user_id, proposal_id)
         raw, state = _strict_client().mget(key, f"{key}:state")
     except redis.RedisError as error:
-        raise ScopedStorageError("Failed to read folder action") from error
+        raise _redis_storage_error("Failed to read folder action") from error
     if raw is None or state is None:
         raise ScopedStorageError("Folder action is unavailable or expired")
     try:
@@ -344,7 +349,7 @@ def transition_folder_action(
             state,
         )
     except redis.RedisError as error:
-        raise ScopedStorageError("Failed to update folder action") from error
+        raise _redis_storage_error("Failed to update folder action") from error
     if result == 0:
         raise ScopedStorageError("Folder action is unavailable or expired")
     if result != 1:

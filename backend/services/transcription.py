@@ -18,6 +18,7 @@ _active_users_lock = asyncio.Lock()
 
 
 async def _notify(websocket: WebSocket, message: str) -> None:
+    logger.warning("CARTA_TRANSCRIPTION_ERROR transcription request failed")
     with suppress(WebSocketDisconnect, RuntimeError):
         await websocket.send_json({"type": "error", "message": message})
 
@@ -177,15 +178,19 @@ async def relay_transcription(websocket: WebSocket, clerk_user_id: str) -> None:
             for task in done:
                 try:
                     task.result()
-                except (WebSocketDisconnect, ConnectionClosed):
+                except WebSocketDisconnect:
                     pass
+                except ConnectionClosed:
+                    logger.warning("CARTA_TRANSCRIPTION_ERROR upstream connection closed")
         finally:
             for task in (client_task, upstream_task):
                 if not task.done():
                     task.cancel()
             await asyncio.gather(client_task, upstream_task, return_exceptions=True)
-    except (WebSocketDisconnect, ConnectionClosed):
+    except WebSocketDisconnect:
         pass
+    except ConnectionClosed:
+        logger.warning("CARTA_TRANSCRIPTION_ERROR upstream connection closed")
     except Exception:
         logger.exception("Transcription relay failed")
         await _notify(websocket, "The transcription connection was lost. Start again.")

@@ -1,9 +1,9 @@
-name: carta_studio
+name: ${APP_NAME}
 
 services:
   proxy:
     image: nginx:1.27-alpine
-    container_name: carta-proxy
+    container_name: ${APP_NAME}-proxy
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     environment:
@@ -15,24 +15,25 @@ services:
       - /etc/letsencrypt:/etc/letsencrypt:ro
       - /var/www/letsencrypt:/var/www/letsencrypt:ro
     depends_on: [frontend, backend]
-    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/carta-studio/${ENVIRONMENT}/proxy", tag: "{{.Name}}" } }
+    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/${PROJECT_NAME}/${ENVIRONMENT}/proxy", tag: "{{.Name}}" } }
 
   frontend:
     image: ${FRONTEND_IMAGE}
     restart: unless-stopped
     expose: ["3000"]
-    env_file: /etc/carta/frontend.env
+    env_file: /etc/${APP_NAME}/frontend.env
     environment:
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: 0.0.0.0
-    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/carta-studio/${ENVIRONMENT}/frontend", tag: "{{.Name}}" } }
+    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/${PROJECT_NAME}/${ENVIRONMENT}/frontend", tag: "{{.Name}}" } }
 
   backend:
     image: ${BACKEND_IMAGE}
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     restart: unless-stopped
     expose: ["8000"]
-    env_file: /etc/carta/backend.env
+    env_file: /etc/${APP_NAME}/backend.env
     environment:
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINS: https://${SERVER_NAME}
@@ -42,15 +43,15 @@ services:
       ENVIRONMENT: ${ENVIRONMENT}
     depends_on:
       redis: { condition: service_healthy }
-    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/carta-studio/${ENVIRONMENT}/backend", tag: "{{.Name}}" } }
+    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/${PROJECT_NAME}/${ENVIRONMENT}/backend", tag: "{{.Name}}" } }
 
   redis:
     image: redis:7.4-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--dir", "/data"]
-    volumes: ["/var/lib/carta/redis:/data"]
+    volumes: ["/var/lib/${APP_NAME}/redis:/data"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       retries: 10
-    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/carta-studio/${ENVIRONMENT}/redis", tag: "{{.Name}}" } }
+    logging: { driver: awslogs, options: { awslogs-region: "${AWS_REGION}", awslogs-group: "/${PROJECT_NAME}/${ENVIRONMENT}/redis", tag: "{{.Name}}" } }

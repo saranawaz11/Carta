@@ -13,19 +13,32 @@ import { SiteFooter } from "./site-footer";
 
 export function LandingPage() {
   return (
-    <div className="min-h-dvh overflow-x-clip bg-page text-ink">
-      <CursorDot/>
+    <div className="landing-page min-h-dvh overflow-x-clip bg-page text-ink ">
+      <CursorDot />
       <LandingHero />
       <LandingShowcase />
-      <Manifesto />
+
+      <div className="hidden md:contents">
+        <Manifesto />
+      </div>
       <Mind />
-      <Rhythm />
+
+
+      <div className="hidden md:contents">
+        <Rhythm />
+      </div>
+
       <Tasks />
-      <Ask />
-      <Collection/>
-      <MoveForward/>
-      <Closing/>
-      <SiteFooter/>
+
+        <Ask />
+      <div className="hidden md:contents">
+        <Collection />
+
+        </div>
+        <MoveForward />
+          <Closing />
+
+      <SiteFooter />
     </div>
   );
 }

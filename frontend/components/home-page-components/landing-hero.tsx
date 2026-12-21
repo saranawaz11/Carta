@@ -176,56 +176,58 @@ export function LandingHero() {
     <section ref={root} className="relative bg-page text-ink">
       {/* Nav */}
       <motion.header
-        initial={reduce ? false : { opacity: 0, y: -16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.8, ease }}
-        className="border-b border-line"
-      >
-        <div className="mx-auto grid h-16 w-full max-w-6xl grid-cols-2 items-center px-4 sm:h-20 sm:px-6 md:grid-cols-[1fr_auto_1fr]">
-          <Link href="/" className="flex items-center gap-2">
-            <Image src={logo} alt="" width={30} height={30} />
-            <span className={`${display.className} text-2xl font-normal tracking-tight text-brand text-[var(--carta-brand)]`}>
-              Carta
-            </span>
+  initial={reduce ? false : { opacity: 0, y: -16 }}
+  animate={{ opacity: 1, y: 0 }}
+  transition={{ duration: 0.8, ease }}
+  className="border-b border-line"
+>
+  <div className="mx-auto grid min-h-16 w-full max-w-6xl grid-cols-[auto_1fr] items-center gap-3 px-4 py-3 sm:h-20 sm:px-6 sm:py-0 md:grid-cols-[1fr_auto_1fr]">
+    <Link href="/" className="flex items-center gap-2 justify-self-start">
+      <Image src={logo} alt="" width={30} height={30} />
+      <span className={`${display.className} text-2xl font-normal tracking-tight text-[var(--carta-brand)]`}>
+        Carta
+      </span>
+    </Link>
+
+    <nav className="hidden items-center gap-8 md:flex" aria-label="Sections">
+      {NAV.map((item) => (
+        <a
+          key={item.href}
+          href={item.href}
+          className="relative whitespace-nowrap text-xs text-ink transition-colors duration-300 hover:text-brand after:absolute after:inset-x-0 after:-bottom-1 after:h-px after:origin-left after:scale-x-0 after:bg-current after:transition-transform after:duration-300 hover:after:scale-x-100"
+        >
+          {item.label}
+        </a>
+      ))}
+    </nav>
+
+    <div className="flex flex-col items-end gap-2 justify-self-end sm:flex-row sm:items-center sm:gap-4">
+      <div className="flex items-center gap-3 sm:gap-4">
+        <Link
+          href="/sign-in"
+          className="whitespace-nowrap text-xs text-ink transition-colors duration-300 hover:text-brand"
+        >
+          Sign in
+        </Link>
+
+        <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }}>
+          <Link
+            href="/sign-up"
+            className="group inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-[var(--carta-button)] px-4 py-2 text-xs font-medium text-white transition-colors duration-300 hover:bg-red-900"
+          >
+            Get started
+            <ArrowUpRight
+              size={13}
+              className="transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+            />
           </Link>
+        </motion.div>
+      </div>
 
-          <nav className="hidden items-center gap-8 md:flex" aria-label="Sections">
-            {NAV.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className="relative text-xs text-gray-700 transition-colors duration-300 hover:text-brand
-                  after:absolute after:inset-x-0 after:-bottom-1 after:h-px after:origin-left after:scale-x-0 
-                  after:transition-transform after:duration-300 hover:after:scale-x-100"
-              >
-                {item.label}
-              </a>
-            ))}
-          </nav>
-
-          <div className="flex items-center justify-self-end gap-4">
-            <Link
-              href="/sign-in"
-              className="text-xs text-gray-700 transition-colors duration-300 hover:text-brand"
-            >
-              Sign in
-            </Link>
-            <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }}>
-              <Link
-                href="/sign-up"
-                className="group inline-flex items-center gap-2 rounded-full bg-[var(--carta-button)] px-4 py-2 text-xs font-medium text-white transition-colors duration-300 hover:bg-red-900"
-              >
-                Get started
-                <ArrowUpRight
-                  size={13}
-                  className="transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-                />
-              </Link>
-              <ThemeToggle className="ml-4" />
-            </motion.div>
-          </div>
-        </div>
-      </motion.header>
+      <ThemeToggle />
+    </div>
+  </div>
+</motion.header>
 
       {/* Hero */}
       <div className="mx-auto grid w-full max-w-6xl items-center gap-16 px-4 pb-24 pt-4 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:gap-10 lg:pb-28 lg:pt-10">

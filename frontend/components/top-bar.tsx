@@ -8,6 +8,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, ChevronDown, Monitor, Moon, Search, Sun, X } from "lucide-react";
 
 import { useDismiss } from "@/lib/use-dismiss";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -39,12 +40,10 @@ type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => 
 function AppearanceMenu() {
   const { theme, setTheme } = useTheme();
   const reduce = useReducedMotion();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-
-  useEffect(() => setMounted(true), []);
 
   const close = useCallback(() => setOpen(false), []);
   const wrapper = useDismiss(open, close);
@@ -156,11 +155,14 @@ export function TopBar({ standalone = false }: { standalone?: boolean }) {
   const params = useSearchParams();
   const urlQuery = params.get("q") ?? "";
   const [value, setValue] = useState(urlQuery);
-  const [isMac, setIsMac] = useState(false);
+  const mounted = useHydrated();
+  const isMac = mounted && /Mac|iPhone|iPad/.test(navigator.userAgent);
   const input = useRef<HTMLInputElement>(null);
 
   // Sync the input when the URL changes (e.g. navigating to another route clears q)
-  useEffect(() => setValue(urlQuery), [urlQuery]);
+  useEffect(() => {
+    queueMicrotask(() => setValue(urlQuery));
+  }, [urlQuery]);
 
   // Debounced write to the URL
   useEffect(() => {
@@ -177,7 +179,6 @@ export function TopBar({ standalone = false }: { standalone?: boolean }) {
 
   // Cmd/Ctrl + K focuses the search
   useEffect(() => {
-    setIsMac(/Mac|iPhone|iPad/.test(navigator.userAgent));
     const onKey = (e: globalThis.KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();

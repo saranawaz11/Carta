@@ -51,16 +51,11 @@ export function Ask() {
   // The conversation plays itself once the card scrolls into view (and again on "Replay")
   useEffect(() => {
     if (!inView) return;
-    setDecision(null);
 
     if (reduce) {
-      setPhase(4);
-      setShown(WORDS.length);
       return;
     }
 
-    setPhase(0);
-    setShown(0);
     const timers: ReturnType<typeof setTimeout>[] = [];
     let interval: ReturnType<typeof setInterval> | undefined;
 
@@ -86,6 +81,9 @@ export function Ask() {
       if (interval) clearInterval(interval);
     };
   }, [inView, runId, reduce]);
+
+  const visiblePhase = reduce ? 4 : phase;
+  const visibleWordCount = reduce ? WORDS.length : shown;
 
   // GSAP: heading mask reveal and a gentle parallax on the card
   useGSAP(
@@ -151,7 +149,7 @@ export function Ask() {
             <div className="min-h-[360px] space-y-5 pt-5">
               {/* You */}
               <AnimatePresence>
-                {phase >= 1 && (
+                {visiblePhase >= 1 && (
                   <motion.div
                     initial={reduce ? false : { opacity: 0, y: 14 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -165,11 +163,11 @@ export function Ask() {
               </AnimatePresence>
 
               {/* Carta */}
-              {phase >= 2 && (
+              {visiblePhase >= 2 && (
                 <div>
                   <p className="font-mono text-[8px] uppercase tracking-[0.18em] text-brand">Carta</p>
 
-                  {phase === 2 && (
+                  {visiblePhase === 2 && (
                     <div className="mt-3 flex gap-1.5" role="status">
                       <span className="sr-only">Thinking</span>
                       {[0, 1, 2].map((i) => (
@@ -183,14 +181,14 @@ export function Ask() {
                     </div>
                   )}
 
-                  {phase >= 3 && (
+                  {visiblePhase >= 3 && (
                     <p className="mt-1.5 grid text-xs leading-relaxed">
                       <span className="sr-only">{ANSWER}</span>
                       <span aria-hidden="true" className="invisible col-start-1 row-start-1">
                         {ANSWER}
                       </span>
                       <span aria-hidden="true" className="col-start-1 row-start-1">
-                        {WORDS.slice(0, shown).join(" ")}
+                        {WORDS.slice(0, visibleWordCount).join(" ")}
                       </span>
                     </p>
                   )}
@@ -199,7 +197,7 @@ export function Ask() {
 
               {/* Sources + proposal */}
               <AnimatePresence>
-                {phase >= 4 && (
+                {visiblePhase >= 4 && (
                   <motion.div
                     initial={reduce ? false : { opacity: 0, y: 18 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -288,7 +286,12 @@ export function Ask() {
                               </span>
                               <button
                                 type="button"
-                                onClick={() => setRunId((r) => r + 1)}
+                                onClick={() => {
+                                  setDecision(null);
+                                  setPhase(0);
+                                  setShown(0);
+                                  setRunId((r) => r + 1);
+                                }}
                                 className="inline-flex items-center gap-1 text-[11px] text-brand transition-opacity duration-300 hover:opacity-70"
                               >
                                 <RotateCcw size={11} />

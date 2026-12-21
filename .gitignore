@@ -1,8 +1,19 @@
 # Environment and local secrets
 .env*
 !.env.example
-.env.ecr
 !.env.ecr.example
+env.json
+deploy/scripts/prereqs.env
+
+# Cloud and deployment credentials
+.aws/
+.ssh/
+credentials.json
+*-credentials.json
+service-account*.json
+/role-policy.json
+/trust.json
+/ssm describe-instance-information --output table
 
 # Python
 __pycache__/
@@ -40,6 +51,11 @@ Thumbs.db
 *.key
 *.p12
 *.pfx
+*.jks
+*.keystore
+*.ppk
+id_rsa*
+id_ed25519*
 carta-server-key.pem
 carta-server-cert.pem
 
@@ -49,24 +65,18 @@ carta-server-cert.pem
 
 # Terraform EC2 deployment
 infra/*.local.env
-*.tfstate*
 .terraform/
-*.tfvars
-*.tfplan
-!terraform.tfvars.example
 **/.terraform/
-*.tfvars
 *.tfstate
 *.tfstate.*
-*.tfplan
-crash.log
+*.tfvars
 *.auto.tfvars
-# Terraform
-.terraform/
-*.tfstate
+*.tfplan
+!terraform.tfvars.example
 backend.hcl
 crash.log
+crash.*.log
 
-
-infrastructure/
-infra/
+# Local infrastructure directories
+/infrastructure/
+/infra/

@@ -16,6 +16,7 @@ import {
   type WeekStart,
   useSettings,
 } from "@/lib/settings";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const display = Fraunces({ subsets: ["latin"], display: "swap", axes: ["opsz"] });
 
@@ -167,7 +168,7 @@ export default function SettingsPage() {
   const { signOut, openUserProfile } = useClerk();
   const { settings, save, ready } = useSettings();
 
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
   const [draft, setDraft] = useState<Settings>(DEFAULT_SETTINGS);
   const [saved, setSaved] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -175,8 +176,6 @@ export default function SettingsPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const initialised = useRef(false);
-
-  useEffect(() => setMounted(true), []);
 
   // Fill the draft once the stored settings have loaded
   useEffect(() => {

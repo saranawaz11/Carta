@@ -51,10 +51,7 @@ function Typing({ text, start, delay }: { text: string; start: boolean; delay: n
 
   useEffect(() => {
     if (!start) return;
-    if (reduce) {
-      setCount(text.length);
-      return;
-    }
+    if (reduce) return;
     let i = 0;
     let interval: ReturnType<typeof setInterval> | undefined;
     const timer = setTimeout(() => {
@@ -70,12 +67,13 @@ function Typing({ text, start, delay }: { text: string; start: boolean; delay: n
     };
   }, [start, text, delay, reduce]);
 
-  const typing = start && count < text.length;
+  const visibleCount = reduce ? text.length : count;
+  const typing = start && visibleCount < text.length;
 
   return (
     <span className="min-w-0">
       <span className="sr-only">{text}</span>
-      <span aria-hidden="true">{text.slice(0, count)}</span>
+      <span aria-hidden="true">{text.slice(0, visibleCount)}</span>
       {typing && (
         <motion.span
           aria-hidden="true"

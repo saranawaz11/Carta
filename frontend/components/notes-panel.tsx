@@ -43,7 +43,9 @@ export function NotesPanel({
   }, [activeId, notes]);
 
   // Reset the create button once we've arrived at the new note
-  useEffect(() => setCreating(false), [activeId]);
+  useEffect(() => {
+    queueMicrotask(() => setCreating(false));
+  }, [activeId]);
 
   async function handleCreate() {
     if (creating) return;

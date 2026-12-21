@@ -169,10 +169,10 @@ export function Sidebar() {
 
   // Close drawer on navigation and when the screen grows past the drawer layout
   useEffect(() => {
-    setMobileOpen(false);
+    queueMicrotask(() => setMobileOpen(false));
   }, [pathname]);
   useEffect(() => {
-    if (isDesktop) setMobileOpen(false);
+    if (isDesktop) queueMicrotask(() => setMobileOpen(false));
   }, [isDesktop]);
 
   // Escape to close + lock body scroll while drawer is open

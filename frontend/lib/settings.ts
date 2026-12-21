@@ -39,8 +39,10 @@ export function useSettings() {
 
   useEffect(() => {
     const sync = () => setSettings(read());
-    sync();
-    setReady(true);
+    queueMicrotask(() => {
+      sync();
+      setReady(true);
+    });
     window.addEventListener(EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {

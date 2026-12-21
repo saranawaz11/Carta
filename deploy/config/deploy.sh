@@ -47,7 +47,7 @@ log() {
     echo "WARNING: could not publish deployment log to CloudWatch" >&2
   fi
 }
-trap 'log "FAILED at line $LINENO. Running release: $(jq -r .key "$STATE/current.json" 2>/dev/null || echo none)"' ERR
+trap 'log "FAILED at line $LINENO. Attempted key=$KEY version=$VERSION_ID"' ERR
 
 RELEASE=$(jq -r .release "$MANIFEST")
 log "START release=$RELEASE env=$ENVIRONMENT"

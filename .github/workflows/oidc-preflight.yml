@@ -1,0 +1,78 @@
+name: OIDC production preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Read-only OIDC preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require an allowed immutable release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="$GITHUB_REF"
+          [[ "$ref" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "ERROR: choose Run workflow on an existing vX.Y.Z release tag" >&2; exit 1; }
+          commit=$(git rev-parse "$ref^{commit}")
+          git merge-base --is-ancestor "$commit" origin/main \
+            || { echo "ERROR: preflight tag is not reachable from main" >&2; exit 1; }
+          echo "Preflight tag: ${ref#refs/tags/}"
+          echo "Preflight commit: $commit"
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: GitHubActionsPreflight
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+          unset-current-credentials: true
+
+      - name: Verify identity and read-only production discovery
+        shell: bash
+        env:
+          EXPECTED_ACCOUNT: ${{ vars.AWS_ACCOUNT_ID }}
+          EXPECTED_REGION: ${{ vars.AWS_REGION }}
+          EXPECTED_ROLE: ${{ vars.AWS_ROLE_ARN }}
+        run: |
+          set -euo pipefail
+          identity=$(aws sts get-caller-identity)
+          account=$(jq -r .Account <<<"$identity")
+          caller_arn=$(jq -r .Arn <<<"$identity")
+          [[ "$account" == "$EXPECTED_ACCOUNT" ]] \
+            || { echo "ERROR: assumed the wrong AWS account" >&2; exit 1; }
+          [[ "$AWS_REGION" == "$EXPECTED_REGION" && "$AWS_DEFAULT_REGION" == "$EXPECTED_REGION" ]] \
+            || { echo "ERROR: AWS region mismatch" >&2; exit 1; }
+          role_path=${EXPECTED_ROLE#arn:aws:iam::$EXPECTED_ACCOUNT:role/}
+          [[ "$EXPECTED_ROLE" != "$role_path" && "$caller_arn" == "arn:aws:sts::$EXPECTED_ACCOUNT:assumed-role/$role_path/"* ]] \
+            || { echo "ERROR: caller did not assume the configured deployment role" >&2; exit 1; }
+
+          source deploy/scripts/lib.sh
+          instance=$(find_instance prod)
+          echo "Discovered production instance: $instance"
+          aws ecr describe-repositories \
+            --repository-names "${PROJECT_NAME}-frontend" "${PROJECT_NAME}-backend" \
+            --query 'repositories[].{Name:repositoryName,Immutable:imageTagMutability}' \
+            --output table
+          aws s3api list-objects-v2 \
+            --bucket "${PROJECT_NAME}-releases-${EXPECTED_ACCOUNT}-${EXPECTED_REGION}" \
+            --prefix releases/prod/ --max-items 1 >/dev/null
+          echo "Read-only OIDC preflight passed; no release was published and no deployment command was sent."

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId } from "react";
 import { flushSync } from "react-dom";
 import { useTheme } from "next-themes";
 import { motion, useReducedMotion } from "framer-motion";
 import { Monitor, Moon, Sun } from "lucide-react";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const OPTIONS = [
   { value: "light", label: "Light", icon: Sun },
@@ -16,12 +17,9 @@ type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => 
 
 export function ThemeToggle({ className = "" }: { className?: string }) {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
   const reduce = useReducedMotion();
   const pillId = useId();
-
-  // The saved theme is unknown on the server, so only highlight after mount
-  useEffect(() => setMounted(true), []);
 
   const change = (next: string) => {
     if (next === theme) return;

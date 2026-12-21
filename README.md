@@ -131,6 +131,11 @@ backups are verified; handle EIP, DNS and state ownership explicitly.
 
 Publishing a stable `vX.Y.Z` GitHub release triggers the production workflow.
 The release notes must contain exactly one `migration-compatible: true` line.
+Only add this attestation after confirming the release's migrations are compatible.
+If verification fails because the line is missing or incorrect, correct the
+release notes and rerun the failed job; verification reads the current release
+metadata. Runs created before this change use the original workflow and event,
+so publish a new release from a commit containing this change instead.
 The workflow verifies that the tag is unchanged, reachable from `main`, and
 still names the latest stable release; runs the application checks; and waits
 for approval in the protected `production` environment before using OIDC.

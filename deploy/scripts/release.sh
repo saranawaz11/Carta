@@ -18,6 +18,7 @@ done
 
 source "deploy/env/$ENVIRONMENT.public.env"
 FRONTEND_DIR="${FRONTEND_DIR:-frontend}"; BACKEND_DIR="${BACKEND_DIR:-backend}"
+[ -x deploy/config/deploy.sh ] || die "deploy/config/deploy.sh must be executable"
 
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 [ "$ACCOUNT" = "$AWS_ACCOUNT_ID" ] || die "logged into account $ACCOUNT, expected $AWS_ACCOUNT_ID"

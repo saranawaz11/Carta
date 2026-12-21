@@ -74,6 +74,8 @@ grep -q -- '--expected-commit' "$root/.github/workflows/production-release.yml"
 grep -q 'id-token: write' "$root/.github/workflows/production-release.yml"
 grep -q 'environment: production' "$root/.github/workflows/oidc-preflight.yml"
 grep -q 'Read-only OIDC preflight passed' "$root/.github/workflows/oidc-preflight.yml"
+[[ $(git -C "$root" ls-files --stage deploy/config/deploy.sh) == 100755\ * ]] \
+  || { echo "Bundled deploy/config/deploy.sh is not executable in Git" >&2; exit 1; }
 
 awk '
   { sub(/\r$/, "") }

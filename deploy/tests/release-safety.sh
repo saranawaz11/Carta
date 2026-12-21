@@ -43,17 +43,17 @@ if valid_role | bash "$root/deploy/scripts/validate-role-trust.sh" \
   exit 1
 fi
 
-if "$root/deploy/scripts/release.sh" prod v1.2.3 2>"$tmp/release.err"; then
+if bash "$root/deploy/scripts/release.sh" prod v1.2.3 2>"$tmp/release.err"; then
   echo "Missing migration attestation was accepted" >&2
   exit 1
 fi
-if "$root/deploy/scripts/run-deploy.sh" prod \
+if GITHUB_ACTIONS=false bash "$root/deploy/scripts/run-deploy.sh" prod \
   releases/prod/v1.2.3.json version-123 --automation \
   2>"$tmp/automation.err"; then
   echo "Automation without release identity was accepted" >&2
   exit 1
 fi
-if printf 'not approved\n' | "$root/deploy/scripts/run-deploy.sh" prod \
+if printf 'not approved\n' | bash "$root/deploy/scripts/run-deploy.sh" prod \
   releases/prod/v1.2.3.json version-123 2>"$tmp/manual.err"; then
   echo "Interactive production protection was bypassed" >&2
   exit 1
@@ -74,6 +74,52 @@ grep -q -- '--expected-commit' "$root/.github/workflows/production-release.yml"
 grep -q 'id-token: write' "$root/.github/workflows/production-release.yml"
 grep -q 'environment: production' "$root/.github/workflows/oidc-preflight.yml"
 grep -q 'Read-only OIDC preflight passed' "$root/.github/workflows/oidc-preflight.yml"
+
+awk '
+  { sub(/\r$/, "") }
+  /id: release$/ { step = 1 }
+  step && /run: \|$/ { script = 1; next }
+  script && /^      - / { exit }
+  script { sub(/^          /, ""); print }
+' "$root/.github/workflows/production-release.yml" > "$tmp/verify-release.sh"
+mkdir "$tmp/repo" "$tmp/bin"
+git -C "$tmp/repo" init -q
+git -C "$tmp/repo" -c user.name=test -c user.email=test@example.com commit --allow-empty -qm initial
+git -C "$tmp/repo" tag v1.2.3
+git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD
+cat > "$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+set -e
+[[ "$*" == "api repos/example/repo/releases/123" ]]
+cat "$RELEASE_FIXTURE"
+EOF
+chmod +x "$tmp/bin/gh"
+jq -n '{action:"published", release:{id:123, tag_name:"v1.2.3", draft:false, prerelease:false, body:""}}' > "$tmp/event.json"
+jq -n '{id:123, tag_name:"v1.2.3", draft:false, prerelease:false, body:"migration-compatible: true"}' > "$tmp/release.json"
+verify_release() {
+  (cd "$tmp/repo" && PATH="$tmp/bin:$PATH" EVENT_PATH="$tmp/event.json" \
+    GITHUB_REPOSITORY=example/repo RELEASE_FIXTURE="$tmp/release.json" \
+    GITHUB_OUTPUT="$tmp/output" bash "$tmp/verify-release.sh")
+}
+verify_release
+grep -q '^tag=v1.2.3$' "$tmp/output"
+grep -q "^commit=$(git -C "$tmp/repo" rev-parse HEAD)$" "$tmp/output"
+for mutation in \
+  '.body = ""' \
+  '.body = "migration-compatible: false"' \
+  '.body = "migration-compatible: true\nmigration-compatible: true"' \
+  '.tag_name = "v9.9.9"' \
+  '.draft = true' \
+  '.prerelease = true' \
+  '.id = 124'; do
+  jq "$mutation" "$tmp/release.json" > "$tmp/invalid.json"
+  mv "$tmp/invalid.json" "$tmp/release.json"
+  if verify_release 2>/dev/null; then
+    echo "Invalid current release accepted: $mutation" >&2
+    exit 1
+  fi
+  jq -n '{id:123, tag_name:"v1.2.3", draft:false, prerelease:false, body:"migration-compatible: true"}' > "$tmp/release.json"
+done
 if grep -Eq 'ssm send-command|release\.sh|run-deploy\.sh' "$root/.github/workflows/oidc-preflight.yml"; then
   echo "OIDC preflight contains a publication or deployment command" >&2
   exit 1

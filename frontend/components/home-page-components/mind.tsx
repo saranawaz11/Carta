@@ -176,8 +176,7 @@ export function Mind() {
   const eyebrow = "font-mono text-[10px] uppercase tracking-[0.2em] text-brand";
 
   return (
-    <section ref={root} id="mind" className="mx-auto w-full max-w-6xl scroll-mt-8 px-4 py-10 sm:px-6 sm:py-20">
-      {/* Heading */}
+<section ref={root} id="mind" className="mx-auto w-full max-w-6xl scroll-mt-8 px-4 pt-4 pb-10 sm:px-6 sm:py-20">      {/* Heading */}
       <div className="grid gap-6 md:grid-cols-[1.4fr_1fr] md:items-end">
         <div data-head>
           <p className={eyebrow}>Different lives. Same blank page.</p>

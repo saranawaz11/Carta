@@ -246,8 +246,7 @@ export function LandingShowcase() {
       id="inside"
       className="relative scroll-mt-8 border-t border-line bg-page text-ink"
     >
-      <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-16 sm:px-6 sm:pt-24">
-        {/* Heading */}
+<div className="mx-auto w-full max-w-6xl px-4 pb-4 pt-16 sm:px-6 sm:pb-16 sm:pt-24">        {/* Heading */}
         <div className="grid items-end gap-8 md:grid-cols-[1.4fr_1fr]">
           <div data-head>
             <p className={eyebrow}>The space itself</p>

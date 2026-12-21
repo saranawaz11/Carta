@@ -203,16 +203,16 @@ export function Tasks() {
                   A little forward.
                 </h3>
                 <motion.button
-                  type="button"
-                  onClick={addTask}
-                  disabled={added >= EXTRA.length}
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--carta-button)] px-3.5 text-[11px] font-medium text-white transition-[background-color,opacity] duration-300 hover:bg-[var(--carta-button-hover)] disabled:opacity-40"
-                >
-                  <Plus size={12} />
-                  Add task
-                </motion.button>
+  type="button"
+  onClick={addTask}
+  disabled={added >= EXTRA.length}
+  whileHover={{ y: -2 }}
+  whileTap={{ scale: 0.95 }}
+  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--carta-button)] px-3 text-[11px] font-medium text-white transition-[background-color,opacity] duration-300 hover:bg-[var(--carta-button-hover)] disabled:opacity-40 sm:px-3.5"
+>
+  <Plus size={12} className="shrink-0" />
+  Add task
+</motion.button>
               </div>
 
               <div className="mt-6 grid gap-6 sm:grid-cols-[1fr_210px]">

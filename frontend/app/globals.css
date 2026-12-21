@@ -194,3 +194,11 @@
   }
 }
 
+/* Hide the scrollbar only while the landing page is shown */
+html:has(.landing-page) {
+  scrollbar-width: none;
+}
+
+html:has(.landing-page)::-webkit-scrollbar {
+  display: none;
+}

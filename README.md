@@ -127,6 +127,90 @@ instances ignore user-data changes, so changing Terraform alone will not
 reconfigure their mounts. Keep the old resources until the new deployment and
 backups are verified; handle EIP, DNS and state ownership explicitly.
 
+### Automated production release
+
+Publishing a stable `vX.Y.Z` GitHub release triggers the production workflow.
+The release notes must contain exactly one `migration-compatible: true` line.
+The workflow verifies that the tag is unchanged, reachable from `main`, and
+still names the latest stable release; runs the application checks; and waits
+for approval in the protected `production` environment before using OIDC.
+
+Production runs are serialized without cancelling an in-flight deployment. A
+queued run is rechecked before and after publication, so an older release cannot
+overwrite a newer approved release. After publication, the workflow deploys the
+exact manifest version over SSM, runs the public smoke checks, and records the
+commit, manifest identifiers, image digests, health result, and log links in the
+Actions summary. Manual `run-deploy.sh prod` deployments still require the
+interactive `deploy prod` confirmation.
+
+### First-time GitHub and AWS setup
+
+1. Confirm the operator is authenticated to the intended GitHub repository and
+   AWS account. Never print an OIDC token or access key.
+2. Run `deploy/scripts/check-prereqs.sh` with an operator profile. It validates
+   the expected account/region, OIDC provider audience, exact production-subject
+   role trust, permissions, resources, host state, DNS, and public health.
+3. Run `deploy/scripts/setup-github.sh` with repository-admin permissions. It
+   configures the protected `production` environment, required reviewer, tag-only
+   deployment policy, release protections, and non-secret OIDC variables.
+4. In GitHub, verify required review, disabled administrator bypass, the
+   `v*.*.*` tag-only policy, protected `main`, and immutable `v*` tags.
+5. Run the `OIDC production preflight` workflow from an existing allowed
+   `vX.Y.Z` tag. It is approval-gated, assumes the production role, checks its
+   exact identity, and performs read-only EC2, ECR, and S3 discovery only.
+6. Exercise CI on a pull request before the first low-risk production release.
+
+OIDC policy simulation is advisory: resource policies and runtime request
+conditions still require the real protected preflight. Do not add fallback AWS
+access-key secrets to the workflows. After OIDC and production deployment are
+proven, inventory other consumers, then remove obsolete repository/environment
+AWS secrets. Deactivate and later delete only unused keys for the dedicated CI
+user; never alter the separate operator user's keys or remove rollback access
+before the OIDC path is verified.
+
+### Failed runs and recovery
+
+Re-run a GitHub release job only after the approval and release metadata remain
+unchanged. If the immutable manifest was already written, `release.sh` validates
+its environment, release, commit, compatibility decision, image digests, and S3
+VersionId, then reuses it without rebuilding or overwriting images. If an image
+tag exists but the manifest does not, the publication was partial: do not keep
+retrying that tag; create a new `vX.Y.Z` release after reviewing the failure.
+
+SSM and deployment failures remain visible in the Actions job. To inspect the
+exact host-side attempt, find the command ID in the job and run:
+
+```bash
+aws ssm get-command-invocation \
+  --command-id <command-id> --instance-id <instance-id> \
+  --query '{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}'
+aws logs tail /carta-studio-lab/prod/deploy --since 2h
+```
+
+The launcher records successful releases in
+`/var/lib/carta-studio-lab/state/current.json` and preserves the previous verified release
+in `previous.json`. Read either file on the production host and confirm its
+`key` and `versionId` against S3 before a manual recovery:
+
+```bash
+aws s3api get-object \
+  --bucket carta-studio-lab-releases-912243546242-us-east-1 \
+  --key <release-key> --version-id <s3-version-id> manifest.json
+jq . manifest.json
+deploy/scripts/run-deploy.sh prod <release-key> <s3-version-id> \
+  --expected-release <vX.Y.Z> --expected-commit <40-character-sha>
+```
+
+Review database expand/contract compatibility and the migration history before
+redeploying an older release. Automation never adds `--accept-newer-schema` or
+`--accept-incompatible`; neither application nor database rollback is automatic.
+Those overrides require a separately reviewed manual procedure and backup.
+
+After a successful public smoke test, manually verify production Clerk sign-in,
+create and retrieve a disposable note, streaming chat, a WebSocket connection,
+and microphone input. DNS, TLS, frontend, and `/api/ready` checks do not prove
+those signed-in browser flows.
+
 Prod serves `cartastudio.me`, while dev serves `dev.cartastudio.me`. Before
 applying prod, check whether an apex A record already exists and who owns it.
 Terraform does not overwrite existing records. If prod state already tracks

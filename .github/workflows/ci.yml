@@ -1,0 +1,82 @@
+name: CI
+
+# pull_request (NOT pull_request_target): for PRs from forks, GitHub gives the
+# job a read-only token and no secrets. pull_request_target would run with
+# secrets against untrusted code, so it is never used here.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Workflow-wide default: read-only. No job below asks for more.
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend lint and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 
+        with:
+          persist-credentials: false   # don't leave the git token on disk
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies (exact lockfile)
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Node tests
+        run: npm run test
+
+  backend:
+    name: Backend tests and Alembic head
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 
+        with:
+          persist-credentials: false
+      - name: Backend tests (existing test Docker target)
+        run: |
+          set -euo pipefail
+          docker build --target test \
+            --file backend/Dockerfile \
+            --tag ci-backend-test \
+            backend
+          docker run --rm ci-backend-test python -m pytest -q
+      - name: Exactly one Alembic head
+        run: |
+          set -euo pipefail
+          heads=$(docker run --rm ci-backend-test alembic heads | grep -c '(head)' || true)
+          echo "Alembic heads found: $heads"
+          [[ $heads == 1 ]] || { echo "ERROR: expected exactly 1 Alembic head" >&2; exit 1; }
+
+  frontend-image:
+    name: Frontend production image builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 
+        with:
+          persist-credentials: false
+      - name: Build production frontend image (no push)
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS='=' read -r key value; do
+            [[ -z $key || $key == \#* ]] && continue
+            args+=(--build-arg "$key=$value")
+          done < deploy/env/prod.public.env
+          docker build --platform linux/amd64 \
+            "${args[@]}" \
+            --file frontend/Dockerfile \
+            --tag ci-frontend:${{ github.sha }} \
+            frontend

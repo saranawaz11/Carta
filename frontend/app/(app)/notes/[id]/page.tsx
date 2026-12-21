@@ -585,7 +585,9 @@ export default function NotePage({
 
   // Restore the docked panel's state before first paint so it doesn't jump
   useLayoutEffect(() => {
-    setNotesCollapsed(localStorage.getItem(PANEL_KEY) === "true");
+    queueMicrotask(() =>
+      setNotesCollapsed(localStorage.getItem(PANEL_KEY) === "true"),
+    );
   }, []);
 
   function setPanelCollapsed(next: boolean) {
@@ -639,7 +641,9 @@ export default function NotePage({
   }, [content, id, note, richContent, title, updateNote, voiceActive]);
 
   // Close the notes drawer after picking a note
-  useEffect(() => setNotesOpen(false), [id]);
+  useEffect(() => {
+    queueMicrotask(() => setNotesOpen(false));
+  }, [id]);
 
   // Escape closes either panel
   useEffect(() => {

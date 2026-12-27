@@ -96,4 +96,4 @@ for flag in "${DEPLOY_FLAGS[@]}"; do
   [ "$AUTOMATION" -eq 0 ] || die "automation mode does not permit migration override flags"
   FLAGS+=" $flag"
 done
-ssm_run "$ID" "/usr/local/bin/${APP_NAME}-launcher '$KEY' '$VID'$FLAGS"
+ssm_run "$ID" "/usr/local/bin/carta-ops launcher '$KEY' '$VID'$FLAGS"

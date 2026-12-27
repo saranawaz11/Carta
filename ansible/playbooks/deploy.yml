@@ -1,0 +1,28 @@
+---
+- name: Deploy exact Carta release manifest
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Validate release inputs
+      ansible.builtin.assert:
+        that:
+          - release_key is defined
+          - release_version_id is defined
+          - release_key is match('^releases/' ~ carta_environment ~ '/.+\.json$')
+          - release_version_id | length > 0
+        fail_msg: release_key and release_version_id are required for the selected environment
+
+    - name: Apply exact immutable release
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/carta-ops
+          - launcher
+          - "{{ release_key }}"
+          - "{{ release_version_id }}"
+      register: carta_deploy
+      changed_when: true
+
+    - name: Show deployment output
+      ansible.builtin.debug:
+        var: carta_deploy.stdout_lines

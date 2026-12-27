@@ -62,11 +62,11 @@ fi
 grep -q 'migration-compatible must be explicitly true or false' "$tmp/release.err"
 grep -q 'only available in GitHub Actions' "$tmp/automation.err"
 grep -q 'not approved' "$tmp/manual.err"
-grep -q 'write_output source_commit' "$root/deploy/scripts/release.sh"
-grep -q 'write_output manifest_key' "$root/deploy/scripts/release.sh"
-grep -q 'write_output manifest_version_id' "$root/deploy/scripts/release.sh"
-grep -q 'write_output frontend_digest' "$root/deploy/scripts/release.sh"
-grep -q 'write_output backend_digest' "$root/deploy/scripts/release.sh"
+grep -q 'write_output("source_commit"' "$root/deploy/operations/release.py"
+grep -q 'write_output("manifest_key"' "$root/deploy/operations/release.py"
+grep -q 'write_output("manifest_version_id"' "$root/deploy/operations/release.py"
+grep -q 'write_output("frontend_digest"' "$root/deploy/operations/release.py"
+grep -q 'write_output("backend_digest"' "$root/deploy/operations/release.py"
 grep -q 'cancel-in-progress: false' "$root/.github/workflows/production-release.yml"
 grep -q 'migration-compatible: true' "$root/.github/workflows/production-release.yml"
 grep -q -- '--reuse-published' "$root/.github/workflows/production-release.yml"
@@ -75,7 +75,9 @@ grep -q 'id-token: write' "$root/.github/workflows/production-release.yml"
 grep -q 'environment: production' "$root/.github/workflows/oidc-preflight.yml"
 grep -q 'Read-only OIDC preflight passed' "$root/.github/workflows/oidc-preflight.yml"
 [[ $(git -C "$root" ls-files --stage deploy/config/deploy.sh) == 100755\ * ]] \
-  || { echo "Bundled deploy/config/deploy.sh is not executable in Git" >&2; exit 1; }
+  || { echo "Compatibility deploy/config/deploy.sh is not executable in Git" >&2; exit 1; }
+[ -x "$root/deploy/config/deploy.py" ] \
+  || { echo "Bundled deploy/config/deploy.py is not executable" >&2; exit 1; }
 
 awk '
   { sub(/\r$/, "") }

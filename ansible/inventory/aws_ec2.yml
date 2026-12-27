@@ -1,0 +1,25 @@
+---
+plugin: amazon.aws.aws_ec2
+regions:
+  - us-east-1
+filters:
+  instance-state-name:
+    - running
+  "tag:ManagedBy":
+    - terraform
+  "tag:Project":
+    - carta-studio-lab
+strict: false
+hostnames:
+  - "tag:Name"
+compose:
+  ansible_host: instance_id
+  ansible_connection: "'amazon.aws.aws_ssm'"
+  ansible_aws_ssm_instance_id: instance_id
+  ansible_aws_ssm_region: placement.region
+  carta_environment: tags.Environment
+  carta_instance_id: instance_id
+keyed_groups:
+  - key: tags.Environment
+    prefix: ""
+    separator: ""

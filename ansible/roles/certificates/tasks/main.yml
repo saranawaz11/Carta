@@ -1,0 +1,47 @@
+---
+- name: Install Certbot
+  ansible.builtin.apt:
+    name: certbot
+    state: present
+
+- name: Check existing certificate
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ carta_public_hostname }}/fullchain.pem"
+  register: carta_certificate
+
+- name: Require email for initial certificate
+  ansible.builtin.assert:
+    that:
+      - certbot_email is defined
+      - certbot_email | length > 0
+    fail_msg: Pass -e certbot_email=<email> when configuring a host without a certificate
+  when: not carta_certificate.stat.exists
+
+- name: Create ACME challenge directory
+  ansible.builtin.file:
+    path: /var/www/letsencrypt
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Request initial certificate
+  ansible.builtin.command:
+    argv:
+      - certbot
+      - certonly
+      - --standalone
+      - --non-interactive
+      - --agree-tos
+      - --email
+      - "{{ certbot_email }}"
+      - --domain
+      - "{{ carta_public_hostname }}"
+    creates: "/etc/letsencrypt/live/{{ carta_public_hostname }}/fullchain.pem"
+  when: not carta_certificate.stat.exists
+
+- name: Enable Certbot renewal timer
+  ansible.builtin.systemd_service:
+    name: certbot.timer
+    enabled: true
+    state: started

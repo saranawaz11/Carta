@@ -1,0 +1,6 @@
+[Unit]
+Description=Publish TLS certificate days-to-expiry metric
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/carta-ops cert-metric

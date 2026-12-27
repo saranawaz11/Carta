@@ -1,0 +1,11 @@
+---
+carta_project: "{{ lookup('ansible.builtin.ini', 'PROJECT_NAME type=properties file=' ~ playbook_dir ~ '/../../deploy/config/app.env') }}"
+carta_app_name: "{{ carta_project | regex_replace('-studio$', '') }}"
+carta_metrics_prefix: "{{ (carta_app_name[0] | upper) ~ carta_app_name[1:] }}"
+carta_public_env_file: "{{ playbook_dir }}/../../deploy/env/{{ carta_environment }}.public.env"
+carta_aws_account_id: "{{ lookup('ansible.builtin.ini', 'AWS_ACCOUNT_ID type=properties file=' ~ carta_public_env_file) }}"
+carta_aws_region: "{{ lookup('ansible.builtin.ini', 'AWS_REGION type=properties file=' ~ carta_public_env_file) }}"
+carta_public_hostname: "{{ lookup('ansible.builtin.ini', 'PUBLIC_HOSTNAME type=properties file=' ~ carta_public_env_file) }}"
+carta_release_bucket: "{{ carta_project }}-releases-{{ carta_aws_account_id }}-{{ carta_aws_region }}"
+carta_redis_label: "{{ carta_app_name[:10] }}-redis"
+ansible_aws_ssm_bucket_name: "{{ carta_project }}-ansible-{{ carta_aws_account_id }}-{{ carta_aws_region }}"

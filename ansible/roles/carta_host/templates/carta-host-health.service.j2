@@ -1,0 +1,7 @@
+[Unit]
+Description=Publish {{ carta_app_name }} container and Redis volume health
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/carta-ops health

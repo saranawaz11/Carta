@@ -1,0 +1,21 @@
+{
+  "agent": {
+    "metrics_collection_interval": 60
+  },
+  "metrics": {
+    "append_dimensions": {
+      "InstanceId": "${aws:InstanceId}"
+    },
+    "aggregation_dimensions": [["InstanceId", "path"]],
+    "metrics_collected": {
+      "mem": {
+        "measurement": ["used_percent"]
+      },
+      "disk": {
+        "resources": ["/", "/var/lib/{{ carta_app_name }}/redis"],
+        "measurement": ["used_percent"],
+        "drop_original_metrics": ["used_percent"]
+      }
+    }
+  }
+}

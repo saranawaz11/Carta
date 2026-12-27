@@ -77,6 +77,13 @@ backend.hcl
 crash.log
 crash.*.log
 
+# Ansible local artifacts
+*.retry
+/ansible/.vault_pass*
+
 # Local infrastructure directories
 /infrastructure/
 /infra/
+
+
+DEVOPS_STUDY_GUIDE.md

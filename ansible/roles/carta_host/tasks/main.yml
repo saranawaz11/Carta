@@ -1,0 +1,90 @@
+---
+- name: Create host directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "/etc/{{ carta_app_name }}", mode: "0700" }
+    - { path: "/opt/{{ carta_app_name }}/config", mode: "0700" }
+    - { path: "/var/lib/{{ carta_app_name }}/state", mode: "0700" }
+
+- name: Write host environment
+  ansible.builtin.template:
+    src: host.env.j2
+    dest: "/etc/{{ carta_app_name }}/host.env"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Install Carta operations CLI
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../deploy/operations/carta_ops.py"
+    dest: /usr/local/bin/carta-ops
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install host service units
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "/etc/systemd/system/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - src: carta-host-health.service.j2
+      dest: "{{ carta_app_name }}-host-health.service"
+    - src: carta-host-health.timer.j2
+      dest: "{{ carta_app_name }}-host-health.timer"
+    - src: carta-cert-metric.service.j2
+      dest: "{{ carta_app_name }}-cert-metric.service"
+    - src: carta-cert-metric.timer.j2
+      dest: "{{ carta_app_name }}-cert-metric.timer"
+  notify: Reload systemd
+
+- name: Install certificate renewal hook
+  block:
+    - name: Create certificate renewal hook directory
+      ansible.builtin.file:
+        path: /etc/letsencrypt/renewal-hooks/deploy
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Link Carta proxy renewal hook
+      ansible.builtin.file:
+        src: /usr/local/bin/carta-ops
+        dest: /etc/letsencrypt/renewal-hooks/deploy/carta-proxy
+        state: link
+        owner: root
+        group: root
+
+- name: Remove legacy certificate renewal hook
+  ansible.builtin.file:
+    path: /etc/letsencrypt/renewal-hooks/deploy/reload-proxy.sh
+    state: absent
+
+- name: Apply pending systemd changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Remove legacy host helper scripts
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/usr/local/bin/{{ carta_app_name }}-host-health"
+    - "/usr/local/bin/{{ carta_app_name }}-cert-metric"
+    - "/usr/local/bin/{{ carta_app_name }}-launcher"
+
+- name: Enable Carta timers
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - "{{ carta_app_name }}-host-health.timer"
+    - "{{ carta_app_name }}-cert-metric.timer"

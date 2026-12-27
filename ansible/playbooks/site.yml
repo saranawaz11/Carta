@@ -1,0 +1,12 @@
+---
+- name: Converge Carta host
+  hosts: all
+  become: true
+  gather_facts: true
+  roles:
+    - common
+    - docker
+    - redis_volume
+    - cloudwatch_agent
+    - certificates
+    - carta_host

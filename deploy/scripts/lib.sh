@@ -3,19 +3,6 @@ readonly PROJECT_NAME APP_NAME REDIS_LABEL METRICS_PREFIX
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-# put_once <bucket> <key> <file>  -> prints the S3 VersionId, or EXISTS if the key was already there
-put_once() {
-  local out
-  if out=$(aws s3api put-object --bucket "$1" --key "$2" --body "$3" --if-none-match '*' \
-            --query VersionId --output text 2>&1); then
-    echo "$out"
-  elif grep -q "PreconditionFailed" <<<"$out"; then
-    echo "EXISTS"
-  else
-    die "$out"
-  fi
-}
-
 # find_instance <env> -> instance id of the one running project environment host
 find_instance() {
   local ids

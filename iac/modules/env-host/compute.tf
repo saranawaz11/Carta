@@ -1,5 +1,5 @@
 # Canonical's public parameter always points at the current Ubuntu 24.04 LTS image.
-# (SSM agent is preinstalled on Canonical AMIs; Docker is installed by user data.)
+# SSM and Python are the only host prerequisites installed by first boot.
 data "aws_ssm_parameter" "ubuntu_ami" {
   name = "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
 }
@@ -17,11 +17,7 @@ resource "aws_instance" "host" {
 
   disable_api_termination = var.termination_protection
 
-  user_data = templatefile("${path.module}/user_data.sh.tftpl", {
-    redis_volume_id_nodash = replace(aws_ebs_volume.redis.id, "-", "")
-    app_name               = local.app_name
-    redis_label            = "${substr(local.app_name, 0, 10)}-redis"
-  })
+  user_data                   = templatefile("${path.module}/user_data.sh.tftpl", {})
   user_data_replace_on_change = false
 
   metadata_options {
@@ -38,7 +34,11 @@ resource "aws_instance" "host" {
   }
 
   volume_tags = { Name = "${local.name}-root" }
-  tags        = { Name = local.name }
+  tags = {
+    Name           = local.name
+    AnsibleManaged = "true"
+    HostRole       = "carta"
+  }
 
   # A new AMI release or an edited user-data script does NOT replace the host.
   # To rebuild deliberately: terraform apply -replace=module.host.aws_instance.host

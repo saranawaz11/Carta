@@ -1,0 +1,56 @@
+---
+- name: Discover attached Redis EBS volume
+  amazon.aws.ec2_vol_info:
+    region: "{{ carta_aws_region }}"
+    filters:
+      "attachment.instance-id": "{{ carta_instance_id }}"
+      "tag:Backup": "{{ carta_project }}-{{ carta_environment }}-redis"
+  delegate_to: localhost
+  become: false
+  register: carta_redis_volume_info
+
+- name: Require exactly one Redis EBS volume
+  ansible.builtin.assert:
+    that:
+      - carta_redis_volume_info.volumes | length == 1
+    fail_msg: Expected exactly one attached Redis volume for this host
+
+- name: Derive Redis EBS device path
+  ansible.builtin.set_fact:
+    carta_redis_device: >-
+      /dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_{{ carta_redis_volume_info.volumes[0].id | replace('-', '') }}
+
+- name: Wait for Redis EBS device
+  ansible.builtin.wait_for:
+    path: "{{ carta_redis_device }}"
+    timeout: 300
+
+- name: Format Redis EBS filesystem
+  community.general.filesystem:
+    dev: "{{ carta_redis_device }}"
+    fstype: ext4
+    opts: "-L {{ carta_redis_label }}"
+
+- name: Create Redis data directory
+  ansible.builtin.file:
+    path: "/var/lib/{{ carta_app_name }}/redis"
+    state: directory
+    owner: "999"
+    group: "999"
+    mode: "0750"
+
+- name: Mount Redis EBS filesystem
+  ansible.posix.mount:
+    path: "/var/lib/{{ carta_app_name }}/redis"
+    src: "LABEL={{ carta_redis_label }}"
+    fstype: ext4
+    opts: defaults,nofail
+    state: mounted
+
+- name: Set Redis directory ownership
+  ansible.builtin.file:
+    path: "/var/lib/{{ carta_app_name }}/redis"
+    state: directory
+    owner: "999"
+    group: "999"
+    mode: "0750"

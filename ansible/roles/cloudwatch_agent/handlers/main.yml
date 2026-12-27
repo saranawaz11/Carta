@@ -1,0 +1,13 @@
+---
+- name: Apply CloudWatch agent configuration
+  ansible.builtin.command:
+    argv:
+      - /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl
+      - -a
+      - fetch-config
+      - -m
+      - ec2
+      - -s
+      - -c
+      - "file:/etc/{{ carta_app_name }}/cloudwatch-agent.json"
+  changed_when: true

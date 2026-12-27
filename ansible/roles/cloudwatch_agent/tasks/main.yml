@@ -1,0 +1,34 @@
+---
+- name: Download CloudWatch agent package
+  ansible.builtin.get_url:
+    url: https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb
+    dest: /var/tmp/amazon-cloudwatch-agent.deb
+    mode: "0600"
+
+- name: Install CloudWatch agent
+  ansible.builtin.apt:
+    deb: /var/tmp/amazon-cloudwatch-agent.deb
+    state: present
+
+- name: Create Carta configuration directory
+  ansible.builtin.file:
+    path: "/etc/{{ carta_app_name }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write CloudWatch agent configuration
+  ansible.builtin.template:
+    src: cloudwatch-agent.json.j2
+    dest: "/etc/{{ carta_app_name }}/cloudwatch-agent.json"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Apply CloudWatch agent configuration
+
+- name: Enable CloudWatch agent
+  ansible.builtin.systemd_service:
+    name: amazon-cloudwatch-agent
+    enabled: true
+    state: started

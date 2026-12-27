@@ -3,7 +3,6 @@
 #   AWS_PROFILE=<operator> deploy/scripts/check-prereqs.sh
 # The operator login is only used to run these checks. It is separate from the
 # GitHub OIDC deploy role that the checks inspect.
-# Never prints credentials or secret values.
 set -uo pipefail
 cd "$(dirname "$0")"
 source ./prereqs.env || exit 1
